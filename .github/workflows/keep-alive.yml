@@ -1,4 +1,4 @@
-name: Keep Render services awake
+name: Backend health check
 
 # GitHub Actions doesn't guarantee scheduled-workflow punctuality — a single
 # */10 cron can silently drift to 1-2+ hours between actual runs under load,
@@ -20,14 +20,20 @@ on:
 permissions:
   issues: write
 
+# Set the BACKEND_URL / FRONTEND_URL repo variables (Settings > Variables >
+# Actions) when the host changes; the defaults are the old Render services.
+env:
+  BACKEND_URL: ${{ vars.BACKEND_URL || 'https://novique-backend.onrender.com' }}
+  FRONTEND_URL: ${{ vars.FRONTEND_URL || 'https://www.novique-ai.com' }}
+
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
       - name: Ping backend
-        run: curl -fsS --max-time 110 https://novique-backend.onrender.com/health || true
+        run: curl -fsS --max-time 110 "$BACKEND_URL/health" || true
       - name: Ping frontend
-        run: curl -fsS --max-time 110 https://novique-frontend.onrender.com/ || true
+        run: curl -fsS --max-time 110 "$FRONTEND_URL/" || true
 
       - name: Check ingestion pipeline health
         env:
@@ -39,7 +45,7 @@ jobs:
 
           # Allow one cold start's worth of wake-up time (the ping above usually
           # absorbed it already).
-          status=$(curl -fsS --max-time 110 https://novique-backend.onrender.com/api/status || echo '')
+          status=$(curl -fsS --max-time 110 "$BACKEND_URL/api/status" || echo '')
           if [ -z "$status" ]; then
             state="unreachable"
             detail="The backend did not answer /api/status within 110s (crashed, failing to boot, or suspended)."
@@ -66,7 +72,7 @@ jobs:
 
           $detail
 
-          Check https://novique-backend.onrender.com/api/status and the Render logs for \`novique-backend\`. This issue closes automatically once the pipeline reports healthy again.
+          Check $BACKEND_URL/api/status and the backend service logs. This issue closes automatically once the pipeline reports healthy again.
 
           Opened automatically by \`.github/workflows/keep-alive.yml\`."
               fi
