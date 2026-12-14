@@ -22,7 +22,7 @@ const LOGO_SLUGS = new Set([
 ]);
 
 const SIZES = {
-  sm: { box: "w-8 h-8 rounded-xl text-xs", img: "w-5 h-5" },
+  sm: { box: "w-8 h-8 rounded-2xl text-xs", img: "w-5 h-5" },
   md: { box: "w-11 h-11 rounded-2xl text-base", img: "w-6 h-6" },
   lg: { box: "w-16 h-16 rounded-3xl text-2xl", img: "w-9 h-9" },
 };
@@ -39,18 +39,14 @@ export function CompanyLogo({ slug, name, letter, size = "md" }: Props) {
   const s = SIZES[size];
   const hasLogo = LOGO_SLUGS.has(slug) && !failed;
 
+  const tile = `${s.box} shrink-0 bg-gradient-to-br from-accent/25 to-tealAccent/15 border border-white/[0.08] flex items-center justify-center`;
+
   if (!hasLogo) {
-    return (
-      <div
-        className={`${s.box} shrink-0 bg-gradient-to-br from-accent/25 to-tealAccent/15 border border-white/[0.08] flex items-center justify-center font-display font-extrabold text-white`}
-      >
-        {letter}
-      </div>
-    );
+    return <div className={`${tile} font-display font-extrabold text-white`}>{letter}</div>;
   }
 
   return (
-    <div className={`${s.box} shrink-0 bg-white/[0.06] border border-white/[0.08] flex items-center justify-center`}>
+    <div className={tile}>
       <img
         src={`/logos/${slug}.svg`}
         alt={`${name} logo`}

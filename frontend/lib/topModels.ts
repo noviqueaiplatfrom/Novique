@@ -9,7 +9,7 @@ export interface TopModel {
   summary: string;
   facts?: string[];
   license?: string;
-  // /models/[slug] page, when one exists
+  // /models/[slug] slug, when the name alone doesn't make a good one
   catalogSlug?: string;
   source: string;
 }
@@ -138,12 +138,14 @@ export const TOP_MODELS: Record<string, TopModel[]> = {
     {
       name: "Composer 2",
       released: "2026-03",
+      catalogSlug: "cursor-composer-2",
       summary: "Cursor's in-house coding model, built on Moonshot AI's Kimi 2.5 base.",
       source: WIKI + "Cursor_(code_editor)",
     },
     {
       name: "Composer",
       released: "2025-10",
+      catalogSlug: "cursor-composer",
       summary: "Cursor's first in-house coding model, launched with Cursor 2.0.",
       source: WIKI + "Cursor_(code_editor)",
     },
@@ -151,6 +153,7 @@ export const TOP_MODELS: Record<string, TopModel[]> = {
   perplexity: [
     {
       name: "Sonar 2",
+      catalogSlug: "perplexity-sonar-2",
       summary: "Newer version of Perplexity's own Sonar engine.",
       source: WIKI + "Perplexity_AI",
     },
@@ -162,6 +165,7 @@ export const TOP_MODELS: Record<string, TopModel[]> = {
     },
     {
       name: "R1 1776",
+      catalogSlug: "perplexity-r1-1776",
       summary: "Perplexity's post-trained version of DeepSeek R1.",
       source: WIKI + "Perplexity_AI",
     },
@@ -228,6 +232,7 @@ export const TOP_MODELS: Record<string, TopModel[]> = {
   cohere: [
     {
       name: "Command A+",
+      catalogSlug: "command-a-plus",
       released: "2026-05-20",
       summary: "Newest model in Cohere's enterprise Command family.",
       source: WIKI + "Cohere",
@@ -310,7 +315,46 @@ export const TOP_MODELS: Record<string, TopModel[]> = {
       source: WIKI + "Stability_AI",
     },
   ],
+  // No company page yet; listed for the model catalog.
+  alibaba: [
+    {
+      name: "Qwen4-Max",
+      released: "2026-11-16",
+      summary: "Alibaba's newest Qwen flagship, accepting text, image and video input.",
+      source: WIKI + "Qwen",
+    },
+    {
+      name: "Qwen3.8-Max",
+      released: "2026-08-03",
+      summary: "Sparse mixture-of-experts model, released as a cloud model and, on August 12, as open weights (Qwen3.8-2.4T-A95B).",
+      facts: ["2.4T total / ~95B active parameters", "Up to 1M-token context"],
+      license: "Open weights; providers above US$50M revenue need a commercial license",
+      source: WIKI + "Qwen",
+    },
+  ],
 };
+
+export const MAKER_NAMES: Record<string, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  "google-deepmind": "Google DeepMind",
+  "meta-ai": "Meta AI",
+  mistral: "Mistral AI",
+  cursor: "Cursor",
+  perplexity: "Perplexity AI",
+  "microsoft-ai": "Microsoft",
+  xai: "xAI",
+  deepseek: "DeepSeek",
+  cohere: "Cohere",
+  "hugging-face": "Hugging Face",
+  nvidia: "NVIDIA",
+  "stability-ai": "Stability AI",
+  alibaba: "Alibaba Cloud",
+};
+
+export function topModelSlug(m: TopModel): string {
+  return m.catalogSlug ?? m.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

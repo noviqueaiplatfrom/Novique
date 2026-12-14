@@ -1,57 +1,18 @@
-export type PurposeTag =
-  | "Coding"
-  | "Reasoning"
-  | "Vision"
-  | "Video"
-  | "Audio"
-  | "Agents"
-  | "Writing"
-  | "Research"
-  | "Math"
-  | "Enterprise"
-  | "Open Source"
-  | "Commercial"
-  | "API Available"
-  | "Free"
-  | "Multimodal"
-  | "Long Context"
-  | "Fast"
-  | "Cheap";
+import { CURRENT_MODEL_SUMMARIES } from "@/lib/currentModels";
+import type { ModelSummary } from "@/lib/modelTypes";
 
-export interface ModelSummary {
-  slug: string;
-  name: string;
-  maker: string;
-  type: string;
-  version: string;
-  latestReleaseDate: string;
-  aiScore: number;
-  bestFor: string;
-  popularity: number;
-  license: "Open Source" | "Commercial";
-  tags: PurposeTag[];
-  scores: {
-    coding: number;
-    reasoning: number;
-    creativity: number;
-    multimodal: number;
-    value: number;
-    speed: number;
-  };
-  contextWindowTokens: number;
-  logoLetter: string;
-  logoColor: "accent" | "teal" | "gold";
-  blurb: string;
-}
+export type { ModelSummary, PurposeTag } from "@/lib/modelTypes";
 
-export const MODELS: ModelSummary[] = [
+// Hand-written entries, mostly earlier generations kept for reference.
+const CATALOG_MODELS: ModelSummary[] = [
   {
+    companySlug: "anthropic", status: "previous", supersededBy: { slug: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
     slug: "claude-3-5-sonnet",
     name: "Claude 3.5 Sonnet",
     maker: "Anthropic",
     type: "Frontier Reasoning Model",
-    version: "v3.5 Sonnet (June 2026)",
-    latestReleaseDate: "2026-06-01",
+    version: "claude-3-5-sonnet (October 2024 upgrade)",
+    latestReleaseDate: "2024-10-22",
     aiScore: 95,
     bestFor: "Coding, agents & long-form reasoning",
     popularity: 93,
@@ -64,12 +25,13 @@ export const MODELS: ModelSummary[] = [
     blurb: "State-of-the-art coding, logical reasoning, multi-step instruction compliance, visual analysis.",
   },
   {
+    companySlug: "openai", status: "previous", supersededBy: { slug: "gpt-6-3", name: "GPT-6.3" },
     slug: "gpt-4o",
     name: "GPT-4o",
     maker: "OpenAI",
     type: "Multimodal Realtime Model",
-    version: "gpt-4o-realtime (May 2026)",
-    latestReleaseDate: "2026-05-01",
+    version: "gpt-4o-2024-05-13",
+    latestReleaseDate: "2024-05-13",
     aiScore: 93,
     bestFor: "Realtime multimodal & voice apps",
     popularity: 97,
@@ -82,12 +44,13 @@ export const MODELS: ModelSummary[] = [
     blurb: "Low-latency voice/audio processing, real-time multimodal token streams, visual reasoning.",
   },
   {
+    companySlug: "meta-ai", status: "previous", supersededBy: { slug: "llama-4-maverick", name: "Llama 4 Maverick" },
     slug: "llama-3-1-405b",
     name: "Llama 3.1 405B",
     maker: "Meta AI",
     type: "Open-Weight Foundation Model",
     version: "3.1-405B-Instruct",
-    latestReleaseDate: "2025-11-01",
+    latestReleaseDate: "2024-07-23",
     aiScore: 87,
     bestFor: "Self-hosting & fine-tuning at scale",
     popularity: 85,
@@ -100,12 +63,13 @@ export const MODELS: ModelSummary[] = [
     blurb: "Local fine-tuning, synthetic data generation pipelines, self-hosting, multilingual weights.",
   },
   {
+    companySlug: "google-deepmind", status: "previous", supersededBy: { slug: "gemini-4-argon", name: "Gemini 4 Argon" },
     slug: "gemini-1-5-pro",
     name: "Gemini 1.5 Pro",
-    maker: "Google",
+    maker: "Google DeepMind",
     type: "Long-Context Multimodal Model",
     version: "Gemini 1.5 Pro-002",
-    latestReleaseDate: "2025-09-01",
+    latestReleaseDate: "2024-09-24",
     aiScore: 90,
     bestFor: "Massive context & document analysis",
     popularity: 88,
@@ -118,12 +82,13 @@ export const MODELS: ModelSummary[] = [
     blurb: "2-Million token context window, deep multimodal understanding across video/audio/files.",
   },
   {
+    companySlug: "deepseek", status: "previous", supersededBy: { slug: "deepseek-v4-1", name: "DeepSeek V4.1" },
     slug: "deepseek-v3",
     name: "DeepSeek V3",
-    maker: "DeepSeek AI",
+    maker: "DeepSeek",
     type: "Open-Weight Reasoning Model",
-    version: "DeepSeek-V3-0628",
-    latestReleaseDate: "2026-07-01",
+    version: "DeepSeek-V3-0324",
+    latestReleaseDate: "2025-03-24",
     aiScore: 89,
     bestFor: "Budget-friendly math & coding",
     popularity: 81,
@@ -136,12 +101,13 @@ export const MODELS: ModelSummary[] = [
     blurb: "Mixture-of-experts open weights delivering frontier-level math and coding scores at a fraction of the cost.",
   },
   {
+    companySlug: "perplexity", status: "previous", supersededBy: { slug: "perplexity-sonar-2", name: "Sonar 2" },
     slug: "perplexity-sonar",
     name: "Perplexity Sonar Large",
     maker: "Perplexity AI",
     type: "Search-Augmented Language Model",
     version: "Sonar Large Online",
-    latestReleaseDate: "2026-06-15",
+    latestReleaseDate: "2025-02-11",
     aiScore: 84,
     bestFor: "Live web research & citations",
     popularity: 76,
@@ -154,30 +120,32 @@ export const MODELS: ModelSummary[] = [
     blurb: "Retrieval-grounded answers with live citations, tuned for research workflows and fast turnaround.",
   },
   {
+    companySlug: "openai", status: "previous", supersededBy: { slug: "gpt-6-3", name: "GPT-6.3" },
     slug: "gpt-5",
     name: "GPT-5",
     maker: "OpenAI",
     type: "Frontier Reasoning Model",
-    version: "GPT-5 (2026)",
-    latestReleaseDate: "2026-08-01",
+    version: "gpt-5",
+    latestReleaseDate: "2025-08-07",
     aiScore: 97,
     bestFor: "General-purpose frontier reasoning & agentic workflows",
     popularity: 98,
     license: "Commercial",
     tags: ["Coding", "Reasoning", "Agents", "Writing", "Research", "Enterprise", "Commercial", "API Available", "Multimodal", "Long Context"],
     scores: { coding: 95, reasoning: 97, creativity: 93, multimodal: 90, value: 70, speed: 78 },
-    contextWindowTokens: 256000,
+    contextWindowTokens: 400000,
     logoLetter: "G5",
     logoColor: "teal",
-    blurb: "OpenAI's current frontier model, unifying reasoning and fast response modes behind a single adaptive system.",
+    blurb: "OpenAI's flagship from August 2025, with a router that switches between fast and thinking models. Succeeded by GPT-6.",
   },
   {
+    companySlug: "anthropic", status: "previous", supersededBy: { slug: "claude-opus-5-5", name: "Claude Opus 5.5" },
     slug: "claude-opus-4-8",
     name: "Claude Opus 4.8",
     maker: "Anthropic",
     type: "Frontier Reasoning Model",
     version: "claude-opus-4-8",
-    latestReleaseDate: "2026-09-01",
+    latestReleaseDate: "2026-05-28",
     aiScore: 98,
     bestFor: "Deep multi-step reasoning, coding & agentic orchestration",
     popularity: 95,
@@ -187,33 +155,35 @@ export const MODELS: ModelSummary[] = [
     contextWindowTokens: 200000,
     logoLetter: "O4",
     logoColor: "accent",
-    blurb: "Anthropic's top-tier model for sustained logic, agentic tool-use, and long-horizon coding tasks.",
+    blurb: "Anthropic's top Claude 4 model, released May 2026 and succeeded by the Claude 5.5 generation.",
   },
   {
+    companySlug: "google-deepmind", status: "previous", supersededBy: { slug: "gemini-4-argon", name: "Gemini 4 Argon" },
     slug: "gemini-3-pro",
     name: "Gemini 3 Pro",
     maker: "Google DeepMind",
     type: "Long-Context Multimodal Model",
     version: "Gemini 3 Pro",
-    latestReleaseDate: "2026-07-15",
+    latestReleaseDate: "2025-11-18",
     aiScore: 94,
     bestFor: "Massive context, deep multimodal reasoning",
     popularity: 90,
     license: "Commercial",
     tags: ["Vision", "Video", "Audio", "Long Context", "Multimodal", "Reasoning", "Enterprise", "Commercial", "API Available"],
     scores: { coding: 87, reasoning: 92, creativity: 86, multimodal: 97, value: 85, speed: 82 },
-    contextWindowTokens: 2000000,
+    contextWindowTokens: 1000000,
     logoLetter: "G3",
     logoColor: "gold",
-    blurb: "Google's current flagship, pairing a 2M-token context window with native multimodal reasoning across text, image, video, and audio.",
+    blurb: "Google's flagship from November 2025, available across the Gemini app, Search, AI Studio and Vertex AI.",
   },
   {
+    companySlug: "xai", status: "previous", supersededBy: { slug: "grok-4-7", name: "Grok 4.7" },
     slug: "grok-4",
     name: "Grok 4",
     maker: "xAI",
     type: "Realtime Reasoning Model",
     version: "Grok 4",
-    latestReleaseDate: "2026-06-20",
+    latestReleaseDate: "2025-07-09",
     aiScore: 91,
     bestFor: "Realtime knowledge, reasoning with live data access",
     popularity: 83,
@@ -223,27 +193,29 @@ export const MODELS: ModelSummary[] = [
     contextWindowTokens: 256000,
     logoLetter: "Gr",
     logoColor: "accent",
-    blurb: "xAI's frontier model, tuned for realtime reasoning with live access to current events and data.",
+    blurb: "xAI's July 2025 flagship with native tool use and real-time search. Succeeded by the Grok 4.5-4.7 releases.",
   },
   {
+    companySlug: "alibaba", status: "previous", supersededBy: { slug: "qwen4-max", name: "Qwen4-Max" },
     slug: "qwen-3-max",
     name: "Qwen 3 Max",
-    maker: "Alibaba",
-    type: "Open-Weight Reasoning Model",
+    maker: "Alibaba Cloud",
+    type: "Frontier Reasoning Model",
     version: "Qwen 3 Max",
-    latestReleaseDate: "2026-05-10",
+    latestReleaseDate: "2025-09-24",
     aiScore: 88,
-    bestFor: "Open-weight multilingual reasoning & coding at scale",
+    bestFor: "Multilingual reasoning & coding via API",
     popularity: 77,
-    license: "Open Source",
-    tags: ["Coding", "Reasoning", "Math", "Open Source", "Free", "Enterprise", "API Available"],
+    license: "Commercial",
+    tags: ["Coding", "Reasoning", "Math", "Enterprise", "Commercial", "API Available"],
     scores: { coding: 89, reasoning: 88, creativity: 79, multimodal: 60, value: 97, speed: 85 },
-    contextWindowTokens: 128000,
+    contextWindowTokens: 0,
     logoLetter: "Qw",
     logoColor: "teal",
-    blurb: "Alibaba's flagship open-weight model, strong on multilingual reasoning and coding with frontier-adjacent benchmark results.",
+    blurb: "Alibaba's proprietary Qwen3 flagship with over 1T parameters, available through API.",
   },
   {
+    companySlug: "nvidia", status: "previous", supersededBy: { slug: "nemotron-3-ultra", name: "Nemotron 3 Ultra" },
     slug: "nemotron-4-340b",
     name: "Nemotron 4 340B",
     maker: "NVIDIA",
@@ -262,6 +234,7 @@ export const MODELS: ModelSummary[] = [
     blurb: "NVIDIA's open-weight flagship, tuned for reasoning, instruction-following, and generating synthetic training data for other models.",
   },
   {
+    companySlug: "stability-ai", status: "current",
     slug: "stable-diffusion-3-5",
     name: "Stable Diffusion 3.5",
     maker: "Stability AI",
@@ -280,3 +253,12 @@ export const MODELS: ModelSummary[] = [
     blurb: "Stability AI's open-weight image generation model, built for self-hosting, fine-tuning, and commercial licensing flexibility.",
   },
 ];
+
+const releaseTime = (m: ModelSummary) => Date.parse(m.latestReleaseDate) || 0;
+
+// Newest first; previous-generation entries sit after every current one.
+export const MODELS: ModelSummary[] = [...CURRENT_MODEL_SUMMARIES, ...CATALOG_MODELS].sort(
+  (a, b) => Number(a.status === "previous") - Number(b.status === "previous") || releaseTime(b) - releaseTime(a)
+);
+
+export const CURRENT_MODELS = MODELS.filter((m) => m.status !== "previous");

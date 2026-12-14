@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import Link from "next/link";
-import { MODELS, type ModelSummary, type PurposeTag } from "@/lib/modelsData";
+import { CURRENT_MODELS, MODELS, type ModelSummary, type PurposeTag } from "@/lib/modelsData";
 import { fetchTrendingModels, fetchModelStats, type TrendingModel, type ModelStats } from "@/lib/api";
 
 const PURPOSE_TAGS: PurposeTag[] = [
@@ -49,7 +49,7 @@ function ModelRecommender() {
 
   const activeCases = USE_CASES.filter((u) => selected.has(u.id));
   const ranked = activeCases.length
-    ? MODELS.slice()
+    ? CURRENT_MODELS.slice()
         .sort((a, b) => {
           const scoreA = activeCases.reduce((sum, u) => sum + u.score(a), 0) / activeCases.length;
           const scoreB = activeCases.reduce((sum, u) => sum + u.score(b), 0) / activeCases.length;
@@ -127,17 +127,17 @@ function topBy(models: ModelSummary[], keyFn: (m: ModelSummary) => number, n: nu
 }
 
 const FEATURED_SECTIONS: { title: string; desc: string; models: ModelSummary[] }[] = [
-  { title: "Editor's Picks", desc: "Novique recommends these models based on overall capability.", models: topBy(MODELS, (m) => m.aiScore, 3) },
-  { title: "Best for Coding", desc: "Highest-scoring models for software development and code generation.", models: topBy(MODELS, (m) => m.scores.coding, 3) },
-  { title: "Best for Reasoning", desc: "Strongest logical and multi-step reasoning performance.", models: topBy(MODELS, (m) => m.scores.reasoning, 3) },
-  { title: "Best for Creativity", desc: "Top picks for writing, ideation, and creative generation.", models: topBy(MODELS, (m) => m.scores.creativity, 3) },
-  { title: "Best Multimodal", desc: "Leading models across vision, audio, and video understanding.", models: topBy(MODELS, (m) => m.scores.multimodal, 3) },
-  { title: "Best Value", desc: "The strongest capability-per-dollar across the field.", models: topBy(MODELS, (m) => m.scores.value, 3) },
-  { title: "Fastest Models", desc: "Lowest latency and quickest token throughput.", models: topBy(MODELS, (m) => m.scores.speed, 3) },
-  { title: "Longest Context", desc: "Models built to process the largest documents and codebases.", models: topBy(MODELS, (m) => m.contextWindowTokens, 3) },
-  { title: "Open Source Models", desc: "Openly licensed weights for self-hosting and fine-tuning.", models: MODELS.filter((m) => m.license === "Open Source") },
-  { title: "Recently Released", desc: "The newest model releases and version updates.", models: topBy(MODELS, (m) => new Date(m.latestReleaseDate).getTime(), 3) },
-  { title: "Most Popular", desc: "The most widely adopted models by developers and enterprises.", models: topBy(MODELS, (m) => m.popularity, 3) },
+  { title: "Editor's Picks", desc: "Novique recommends these current models based on overall capability.", models: topBy(CURRENT_MODELS, (m) => m.aiScore, 3) },
+  { title: "Best for Coding", desc: "Highest-scoring models for software development and code generation.", models: topBy(CURRENT_MODELS, (m) => m.scores.coding, 3) },
+  { title: "Best for Reasoning", desc: "Strongest logical and multi-step reasoning performance.", models: topBy(CURRENT_MODELS, (m) => m.scores.reasoning, 3) },
+  { title: "Best for Creativity", desc: "Top picks for writing, ideation, and creative generation.", models: topBy(CURRENT_MODELS, (m) => m.scores.creativity, 3) },
+  { title: "Best Multimodal", desc: "Leading models across vision, audio, and video understanding.", models: topBy(CURRENT_MODELS, (m) => m.scores.multimodal, 3) },
+  { title: "Best Value", desc: "The strongest capability-per-dollar across the field.", models: topBy(CURRENT_MODELS, (m) => m.scores.value, 3) },
+  { title: "Fastest Models", desc: "Lowest latency and quickest token throughput.", models: topBy(CURRENT_MODELS, (m) => m.scores.speed, 3) },
+  { title: "Longest Context", desc: "Models built to process the largest documents and codebases.", models: topBy(CURRENT_MODELS, (m) => m.contextWindowTokens, 3) },
+  { title: "Open Source Models", desc: "Openly licensed weights for self-hosting and fine-tuning.", models: CURRENT_MODELS.filter((m) => m.license === "Open Source") },
+  { title: "Recently Released", desc: "The newest model releases and version updates.", models: topBy(CURRENT_MODELS, (m) => Date.parse(m.latestReleaseDate) || 0, 3) },
+  { title: "Most Popular", desc: "The most widely adopted models by developers and enterprises.", models: topBy(CURRENT_MODELS, (m) => m.popularity, 3) },
 ];
 
 function ScoreRing({ score, size = 52 }: { score: number; size?: number }) {
@@ -187,6 +187,8 @@ function ModelMiniCard({ model }: { model: ModelSummary }) {
   );
 }
 
+const CATALOG_SLUGS = new Set(MODELS.map((m) => m.slug));
+
 function TrendingModelsSection({ models }: { models: TrendingModel[] }) {
   if (models.length === 0) return null;
   return (
@@ -195,12 +197,16 @@ function TrendingModelsSection({ models }: { models: TrendingModel[] }) {
         <span className="text-[10px] font-extrabold uppercase tracking-widest text-tealAccent mb-1.5 block">Auto-Detected</span>
         <h3 className="text-lg font-display font-extrabold text-white">Trending Right Now</h3>
         <p className="text-xs text-textSecondary mt-1">
-          Models Novique&rsquo;s live feed noticed gaining mention volume recently — not yet in the curated index below.
+          Models Novique&rsquo;s live feed noticed gaining mention volume in the last 7 days.
         </p>
       </div>
       <div className="flex gap-4 overflow-x-auto pb-2">
         {models.map((m) => (
-          <div key={m.slug} className="shrink-0 w-64 bg-panel border border-white/[0.05] rounded-2xl p-5 flex flex-col gap-2">
+          <Link
+            key={m.slug}
+            href={CATALOG_SLUGS.has(m.slug) ? `/models/${m.slug}` : `/intelligence?q=${encodeURIComponent(m.name)}`}
+            className="shrink-0 w-64 bg-panel border border-white/[0.05] rounded-2xl p-5 flex flex-col gap-2 hover:border-accent/30 transition-all"
+          >
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-display font-extrabold text-white">{m.name}</h4>
               <span className="text-[10px] font-bold text-tealAccent bg-tealAccent/10 border border-tealAccent/20 px-2 py-0.5 rounded-full">
@@ -209,7 +215,7 @@ function TrendingModelsSection({ models }: { models: TrendingModel[] }) {
             </div>
             {m.maker && <p className="text-[11px] text-textSecondary font-medium">{m.maker}</p>}
             {m.blurb && <p className="text-[11px] text-textSecondary leading-relaxed line-clamp-3">{m.blurb}</p>}
-          </div>
+          </Link>
         ))}
       </div>
     </section>
@@ -273,6 +279,9 @@ export default function ModelsPage() {
   }, []);
 
   const toggleTag = (tag: PurposeTag) => {
+    if (activeTags.size === 0) {
+      requestAnimationFrame(() => document.getElementById("all-models")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
     setActiveTags((prev) => {
       const next = new Set(prev);
       if (next.has(tag)) {
@@ -355,8 +364,7 @@ export default function ModelsPage() {
           </div>
         </div>
 
-        {/* Featured sections (hidden while filtering so results sit right under the filters) */}
-        {!isFiltering && (
+        {/* Featured sections */}
         <div className="flex flex-col gap-10">
           {FEATURED_SECTIONS.map((sec) => (
             <section key={sec.title} className="flex flex-col gap-4">
@@ -374,10 +382,9 @@ export default function ModelsPage() {
             </section>
           ))}
         </div>
-        )}
 
         {/* Main model grid */}
-        <div className={isFiltering ? "" : "border-t border-white/[0.05] pt-10"}>
+        <div id="all-models" className="border-t border-white/[0.05] pt-10 scroll-mt-24">
           <div className="mb-6">
             <span className="text-[10px] font-extrabold uppercase tracking-widest text-tealAccent mb-1.5 block">
               {isFiltering ? "Filtered Results" : "Full Index"}
@@ -424,6 +431,11 @@ export default function ModelsPage() {
                   <p className="text-sm text-[#94A3B8] leading-relaxed font-normal">{model.blurb}</p>
 
                   <div className="flex flex-wrap gap-1.5">
+                    {model.status === "previous" && (
+                      <span className="text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-goldAccent/10 border border-goldAccent/20 text-goldAccent">
+                        Previous generation
+                      </span>
+                    )}
                     <span className="text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.06] text-zinc-300">
                       {model.type}
                     </span>

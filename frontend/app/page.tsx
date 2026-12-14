@@ -8,11 +8,10 @@ import * as authApi from "@/lib/auth";
 import { ArticleCard } from "@/components/ArticleCard";
 import { BriefingStatusCard } from "@/components/BriefingStatusCard";
 import { Navbar } from "@/components/Navbar";
-import { CompanyLogo } from "@/components/CompanyLogo";
 import { useAuth } from "./auth-context";
 import { COMPANIES } from "@/lib/companiesData";
 import { MODELS } from "@/lib/modelsData";
-import { formatReleased, newestModels } from "@/lib/topModels";
+import { formatReleased, newestModels, MAKER_NAMES, topModelSlug } from "@/lib/topModels";
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -842,13 +841,10 @@ export default function Home() {
                 className="bg-[#17253A] border border-white/[0.05] p-5 rounded-3xl hover:border-[#6C63FF]/30 hover:-translate-y-1 transition-all flex flex-col justify-between gap-4 group text-left"
               >
                 <div>
-                  <div className="flex items-center gap-3">
-                    <CompanyLogo slug={company.slug} name={company.name} letter={company.logoLetter} size="sm" />
-                    <h4 className="text-sm font-bold text-white group-hover:text-accent transition-colors">{company.name}</h4>
-                  </div>
-                  <div className="flex items-center justify-between mt-3 text-[10px] text-zinc-500 font-semibold uppercase tracking-wider">
-                    <span className="shrink-0 whitespace-nowrap">Momentum: {company.momentumScore}/100</span>
-                    <span className="text-[#16C79A] truncate ml-2">{company.fundingHeadline}</span>
+                  <h4 className="text-sm font-bold text-white group-hover:text-accent transition-colors">{company.name}</h4>
+                  <div className="flex items-center justify-between mt-2 text-[10px] text-zinc-500 font-semibold uppercase tracking-wider">
+                    <span>Momentum: {company.momentumScore}/100</span>
+                    <span className="text-[#16C79A]">{company.fundingHeadline}</span>
                   </div>
                   <p className="text-[11px] text-[#9AA8BD] mt-2.5 leading-snug">Focus: {company.tagline}</p>
                 </div>
@@ -876,13 +872,13 @@ export default function Home() {
             {newestModels(6).map((model, idx) => (
               <Link
                 key={model.name}
-                href={model.catalogSlug ? `/models/${model.catalogSlug}` : `/companies/${model.companySlug}#top-models`}
+                href={`/models/${topModelSlug(model)}`}
                 data-animate
                 data-delay={String(Math.min(idx + 1, 6)) as "1" | "2" | "3" | "4" | "5" | "6"}
                 className="bg-[#17253A] border border-white/[0.05] p-4 rounded-2xl hover:border-[#6C63FF]/30 hover:-translate-y-1 transition-all flex flex-col gap-2 group text-center items-center"
               >
                 <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">
-                  {COMPANIES.find((c) => c.slug === model.companySlug)?.name ?? model.companySlug}
+                  {MAKER_NAMES[model.companySlug] ?? model.companySlug}
                 </span>
                 <span className="text-xs font-bold text-white group-hover:text-accent transition-colors leading-tight">{model.name}</span>
                 <span className="text-[10px] text-zinc-500">{formatReleased(model.released)}</span>
@@ -919,7 +915,6 @@ export default function Home() {
                     </span>
                   </div>
                   <h4 className="text-base font-display font-extrabold text-white mb-2 group-hover:text-accent transition-colors leading-snug line-clamp-3">{paper.title}</h4>
-                  {paper.author && <p className="text-[10px] text-zinc-500 mb-2 line-clamp-1">{paper.author}</p>}
                   <p className="text-xs text-[#9AA8BD] leading-relaxed mb-4 line-clamp-4">{paper.summary_30s ?? paper.why_it_matters ?? ""}</p>
                 </div>
                 <div className="border-t border-white/[0.04] pt-4 mt-auto">
