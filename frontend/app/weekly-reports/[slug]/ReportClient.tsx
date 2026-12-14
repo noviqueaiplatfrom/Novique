@@ -345,6 +345,9 @@ export default function ReportPage({ params }: { params: Promise<{ slug: string 
           <div className="print-section flex flex-col gap-4">
             <h2 className="text-lg font-display font-extrabold text-white">Model Landscape</h2>
             <div className="flex flex-col gap-3">
+              {report.modelUpdates.length === 0 && (
+                <p className="text-xs text-zinc-500 italic">No model releases or updates were tracked this week.</p>
+              )}
               {report.modelUpdates.map((m, i) => (
                 <div key={i} className="bg-panel border border-white/[0.05] rounded-2xl p-5">
                   <div className="flex items-center gap-2 mb-2">
@@ -360,6 +363,9 @@ export default function ReportPage({ params }: { params: Promise<{ slug: string 
           {/* Funding Roundup */}
           <div className="print-section flex flex-col gap-4">
             <h2 className="text-lg font-display font-extrabold text-white">Funding Roundup</h2>
+            {report.funding.length === 0 && (
+              <p className="text-xs text-zinc-500 italic">No funding rounds were tracked this week.</p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {report.funding.map((f, i) => (
                 <div key={i} className="bg-panel border border-white/[0.05] rounded-2xl p-5">
@@ -378,6 +384,9 @@ export default function ReportPage({ params }: { params: Promise<{ slug: string 
           <div className="print-section flex flex-col gap-4">
             <h2 className="text-lg font-display font-extrabold text-white">Research Highlights</h2>
             <div className="flex flex-col gap-3">
+              {report.papers.length === 0 && (
+                <p className="text-xs text-zinc-500 italic">No research papers were tracked this week.</p>
+              )}
               {report.papers.map((p, i) => (
                 <div key={i} className="bg-panel border border-white/[0.05] rounded-2xl p-5">
                   <h3 className="text-sm font-bold text-white mb-1">{p.title}</h3>
