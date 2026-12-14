@@ -1,4 +1,5 @@
 import { COMPANY_DATABASE } from "@/lib/companyProfiles";
+import { latestTopModel } from "@/lib/topModels";
 
 export type ResearchLevel = "High" | "Moderate" | "Low";
 export type HiringLevel = "High" | "Stable" | "Low";
@@ -392,4 +393,5 @@ const RAW_COMPANIES: CompanySummary[] = [
 export const COMPANIES: CompanySummary[] = RAW_COMPANIES.map((c) => ({
   ...c,
   modelsReleasedCount: COMPANY_DATABASE[c.slug]?.models.length ?? c.modelsReleasedCount,
+  latestModelRelease: latestTopModel(c.slug)?.name ?? c.latestModelRelease,
 }));

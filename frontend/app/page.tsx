@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { fetchFeed, fetchStats } from "@/lib/api";
+import { fetchFeed, fetchReports, fetchStats, fetchTimeline } from "@/lib/api";
 import * as authApi from "@/lib/auth";
 import { ArticleCard } from "@/components/ArticleCard";
 import { BriefingStatusCard } from "@/components/BriefingStatusCard";
@@ -12,6 +12,7 @@ import { CompanyLogo } from "@/components/CompanyLogo";
 import { useAuth } from "./auth-context";
 import { COMPANIES } from "@/lib/companiesData";
 import { MODELS } from "@/lib/modelsData";
+import { formatReleased, newestModels } from "@/lib/topModels";
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -40,6 +41,15 @@ export default function Home() {
     queryFn: () => fetchFeed(sort, kind),
     refetchInterval: 60000,
   });
+
+  // AI Ecosystem Preview: top story for each of the last five days, plus the newest weekly report
+  const { data: timeline, isError: timelineError } = useQuery({
+    queryKey: ["timeline"],
+    queryFn: () => fetchTimeline(5),
+    refetchInterval: 5 * 60000,
+  });
+  const { data: reports } = useQuery({ queryKey: ["reports"], queryFn: fetchReports });
+  const latestReport = reports?.[0];
 
   // Live corpus counters (real totals from the database, not just this page's batch)
   const { data: stats } = useQuery({
@@ -849,7 +859,7 @@ export default function Home() {
           <div data-animate className="flex items-center justify-between pb-3 border-b border-white/[0.05]">
             <div>
               <h2 className="text-2xl font-bold tracking-tight text-white font-plus-jakarta">Trending Models</h2>
-              <p className="text-xs text-textSecondary mt-0.5">The models everyone's building with right now</p>
+              <p className="text-xs text-textSecondary mt-0.5">The newest releases from the labs Novique tracks</p>
             </div>
             <Link href="/models" className="text-xs font-semibold text-[#6C63FF] hover:text-[#5a54e5] flex items-center gap-1.5">
               Compare Models &rarr;
@@ -857,23 +867,19 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            {[
-              { slug: "gpt-4o", name: "GPT-4o", maker: "OpenAI" },
-              { slug: "claude-3-5-sonnet", name: "Claude 3.5 Sonnet", maker: "Anthropic" },
-              { slug: "gemini-1-5-pro", name: "Gemini 1.5 Pro", maker: "Google" },
-              { slug: "deepseek-v3", name: "DeepSeek V3", maker: "DeepSeek" },
-              { slug: "llama-3-1-405b", name: "Llama 3.1 405B", maker: "Meta AI" },
-              { slug: "perplexity-sonar", name: "Perplexity Sonar", maker: "Perplexity" },
-            ].map((model, idx) => (
+            {newestModels(6).map((model, idx) => (
               <Link
-                key={model.slug}
-                href={`/models/${model.slug}`}
+                key={model.name}
+                href={model.catalogSlug ? `/models/${model.catalogSlug}` : `/companies/${model.companySlug}#top-models`}
                 data-animate
                 data-delay={String(Math.min(idx + 1, 6)) as "1" | "2" | "3" | "4" | "5" | "6"}
                 className="bg-[#17253A] border border-white/[0.05] p-4 rounded-2xl hover:border-[#6C63FF]/30 hover:-translate-y-1 transition-all flex flex-col gap-2 group text-center items-center"
               >
-                <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">{model.maker}</span>
+                <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">
+                  {COMPANIES.find((c) => c.slug === model.companySlug)?.name ?? model.companySlug}
+                </span>
                 <span className="text-xs font-bold text-white group-hover:text-accent transition-colors leading-tight">{model.name}</span>
+                <span className="text-[10px] text-zinc-500">{formatReleased(model.released)}</span>
               </Link>
             ))}
           </div>
@@ -1048,33 +1054,54 @@ export default function Home() {
           <div data-animate className="flex items-center justify-between pb-3 border-b border-white/[0.05]">
             <div>
               <h2 className="text-2xl font-bold tracking-tight text-white font-plus-jakarta">AI Ecosystem Preview</h2>
-              <p className="text-xs text-textSecondary mt-0.5 font-normal">This week's timeline and the full synthesis report</p>
+              <p className="text-xs text-textSecondary mt-0.5 font-normal">The top story from each of the last five days, and this week's full report</p>
             </div>
           </div>
 
           <div data-animate className="flex flex-col md:flex-row items-stretch gap-3">
-            {[
-              { day: "Monday", note: "GPT-5 Enterprise launch dominates the cycle." },
-              { day: "Tuesday", note: "Anthropic ships MCP tooling updates." },
-              { day: "Wednesday", note: "Google DeepMind research drop on reasoning." },
-              { day: "Thursday", note: "Funding round announced in agentic infra." },
-              { day: "Friday", note: "Weekly momentum synthesis and what's next." },
-            ].map((step, idx, arr) => (
-              <div key={step.day} className="flex-1 flex flex-col md:flex-row items-center gap-3 md:gap-2">
-                <div className="flex-1 bg-[#17253A] border border-white/[0.05] rounded-2xl p-4 hover:border-[#6C63FF]/30 transition-all">
-                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#6C63FF] block mb-1.5">{step.day}</span>
-                  <p className="text-xs text-[#9AA8BD] leading-relaxed">{step.note}</p>
+            {(timeline ?? Array.from({ length: 5 }, () => null)).map((day, idx, arr) => {
+              const d = day ? new Date(`${day.date}T00:00:00`) : null;
+              const isToday = idx === arr.length - 1;
+              return (
+                <div key={day?.date ?? idx} className="flex-1 flex flex-col md:flex-row items-center gap-3 md:gap-2 min-w-0">
+                  <div className="flex-1 w-full min-w-0 bg-[#17253A] border border-white/[0.05] rounded-2xl p-4 hover:border-[#6C63FF]/30 transition-all flex flex-col gap-1.5">
+                    <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#6C63FF]">
+                      {d ? d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "\u00b7\u00b7\u00b7"}
+                      {isToday && day && <span className="ml-1.5 text-[#16C79A]">Today</span>}
+                    </span>
+                    {!day ? (
+                      <p className="text-xs text-zinc-500">{timelineError ? "Couldn't load this day." : "Loading..."}</p>
+                    ) : day.top ? (
+                      <>
+                        <a
+                          href={day.top.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-[#9AA8BD] leading-relaxed hover:text-white line-clamp-3"
+                        >
+                          {day.top.title}
+                        </a>
+                        <span className="text-[10px] text-zinc-500 mt-auto">
+                          {day.count} {day.count === 1 ? "story" : "stories"} tracked
+                        </span>
+                      </>
+                    ) : (
+                      <p className="text-xs text-zinc-500">No stories tracked this day.</p>
+                    )}
+                  </div>
+                  {idx < arr.length - 1 && (
+                    <span className="text-zinc-600 shrink-0 md:-rotate-90">&darr;</span>
+                  )}
                 </div>
-                {idx < arr.length - 1 && (
-                  <span className="text-zinc-600 shrink-0 md:-rotate-90">&darr;</span>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div data-animate className="bg-[#17253A] border-2 border-[#F6C453]/30 rounded-3xl p-7 md:p-8 flex flex-col md:flex-row justify-between items-center gap-8 shadow-xl">
             <div className="flex-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#F6C453] block mb-2">Weekly Synthesis</span>
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#F6C453] block mb-2">
+                Weekly Synthesis{latestReport ? ` \u00b7 ${latestReport.week_of}` : ""}
+              </span>
               <h3 className="text-2xl font-display font-extrabold text-white mb-2">Weekly Intelligence Report</h3>
               <p className="text-xs text-[#9AA8BD] max-w-xl leading-relaxed">
                 Consolidated executive intelligence report on rising stars, breakthroughs, and enterprise shifts across the entire AI landscape. Download the full PDF synthesis.
@@ -1082,7 +1109,7 @@ export default function Home() {
             </div>
 
             <Link
-              href="/weekly-reports/july-week-1-2026"
+              href={latestReport ? `/weekly-reports/${latestReport.slug}` : "/weekly-reports"}
               className="py-3 px-6 bg-[#F6C453] hover:bg-[#e0b23f] text-black rounded-xl text-xs font-bold transition-all shrink-0 shadow-lg shadow-[#F6C453]/10"
             >
               Read This Week's Report

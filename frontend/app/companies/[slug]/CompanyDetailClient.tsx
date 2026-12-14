@@ -6,11 +6,8 @@ import { Navbar } from "@/components/Navbar";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { COMPANY_DATABASE } from "@/lib/companyProfiles";
+import { TOP_MODELS, formatReleased } from "@/lib/topModels";
 import Link from "next/link";
-
-// Model slugs that resolve on /models/[slug] today. Company model chips only
-// link out when the slug exists here, per spec ("linking where the slug exists").
-const KNOWN_MODEL_SLUGS = new Set(["claude-3-5-sonnet", "gpt-4o", "llama-3-1-405b", "gemini-1-5-pro"]);
 
 function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?: string }) {
   const [display, setDisplay] = useState(0);
@@ -90,16 +87,13 @@ function MeterBar({ value, colorClass = "bg-accent" }: { value: number; colorCla
   );
 }
 
-function slugify(name: string) {
-  return name.toLowerCase().replace(/\s+/g, "-");
-}
-
 export default function CompanyDetailPage() {
   const { slug } = useParams();
   const [searchQuery, setSearchQuery] = useState("");
 
   const companyKey = String(slug || "").toLowerCase();
   const company = COMPANY_DATABASE[companyKey];
+  const topModels = TOP_MODELS[companyKey] ?? [];
 
   useEffect(() => {
     const reveal = new IntersectionObserver(
@@ -171,7 +165,7 @@ export default function CompanyDetailPage() {
         {/* Quick Stats */}
         <div data-animate className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: "Models", value: company.models.length },
+            { label: "Top Models", value: topModels.length },
             { label: "Intelligence", value: company.quickStats.signals },
             { label: "Research Papers", value: company.quickStats.papers },
           ].map((stat) => (
@@ -309,24 +303,54 @@ export default function CompanyDetailPage() {
           {/* Sidebar Columns */}
           <div className="flex flex-col gap-6">
 
-            {/* Models */}
-            <div data-animate className="bg-panel border border-white/[0.05] p-6 rounded-3xl">
-              <h3 className="text-xs font-bold uppercase tracking-widest text-[#9AA8BD] mb-4">Models</h3>
-              <div className="flex flex-wrap gap-2">
-                {company.models.map((mod) => {
-                  const derivedSlug = mod.slug ?? slugify(mod.name);
-                  const hasSlug = KNOWN_MODEL_SLUGS.has(derivedSlug);
-                  return (
-                    <Link
-                      key={mod.name}
-                      href={hasSlug ? `/models/${derivedSlug}` : "/models"}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-xl border border-white/[0.08] hover:border-accent hover:text-white bg-white/[0.02] transition-all"
-                    >
-                      {mod.name}
-                    </Link>
-                  );
-                })}
-              </div>
+            {/* Top Models */}
+            <div id="top-models" data-animate className="bg-panel border border-white/[0.05] p-6 rounded-3xl scroll-mt-24">
+              <h3 className="text-xs font-bold uppercase tracking-widest text-[#9AA8BD] mb-4">Top Models</h3>
+              {topModels.length === 0 ? (
+                <p className="text-xs text-textSecondary">No models tracked for this company yet.</p>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {topModels.map((m) => {
+                    const released = formatReleased(m.released);
+                    return (
+                      <div key={m.name} className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 flex flex-col gap-1.5">
+                        <div className="flex items-baseline justify-between gap-3">
+                          {m.catalogSlug ? (
+                            <Link href={`/models/${m.catalogSlug}`} className="text-sm font-bold text-white hover:text-accent transition-colors">
+                              {m.name} &rarr;
+                            </Link>
+                          ) : (
+                            <span className="text-sm font-bold text-white">{m.name}</span>
+                          )}
+                          {released && <span className="text-[10px] text-zinc-500 shrink-0">{released}</span>}
+                        </div>
+                        <p className="text-xs text-textSecondary leading-relaxed">{m.summary}</p>
+                        {(m.facts?.length || m.license) && (
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {m.facts?.map((f) => (
+                              <span key={f} className="text-[10px] font-semibold px-2 py-0.5 rounded-lg border border-white/[0.06] text-zinc-400">{f}</span>
+                            ))}
+                            {m.license && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg border border-tealAccent/20 text-tealAccent">{m.license}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <p className="text-[10px] text-zinc-500">
+                    Source:{" "}
+                    {Array.from(new Set(topModels.map((m) => m.source))).map((src, i) => (
+                      <span key={src}>
+                        {i > 0 && ", "}
+                        <a href={src} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-300 underline-offset-2 hover:underline">
+                          {decodeURIComponent(src.split("/wiki/")[1] ?? src).replace(/_/g, " ")}
+                        </a>
+                      </span>
+                    ))}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Product Ecosystem */}

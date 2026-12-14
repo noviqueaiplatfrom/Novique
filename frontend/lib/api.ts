@@ -88,6 +88,23 @@ export async function fetchStatus(): Promise<PipelineStatus> {
   return res.json();
 }
 
+export interface TimelineDay {
+  date: string; // YYYY-MM-DD in the viewer's calendar
+  count: number;
+  top: Article | null;
+}
+
+// Top story per day for the last `days` days, bucketed by the viewer's timezone.
+export async function fetchTimeline(days = 5): Promise<TimelineDay[]> {
+  const params = new URLSearchParams({
+    days: String(days),
+    tz_offset_minutes: String(-new Date().getTimezoneOffset()),
+  });
+  const res = await fetchWithTimeout(`${API_URL}/api/timeline?${params}`);
+  if (!res.ok) throw new Error(`Timeline request failed: ${res.status}`);
+  return res.json();
+}
+
 export interface ReportListItem {
   slug: string;
   title: string;

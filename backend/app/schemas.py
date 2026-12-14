@@ -1,5 +1,5 @@
 """Pydantic response models for the API."""
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,6 +38,12 @@ class IngestResult(BaseModel):
     cleaned: int
     created: int
     updated: int
+
+
+class TimelineDayOut(BaseModel):
+    date: date
+    count: int
+    top: ArticleOut | None
 
 
 class StatsOut(BaseModel):

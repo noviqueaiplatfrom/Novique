@@ -1,6 +1,7 @@
 """Feed + ingest routes."""
 from __future__ import annotations
 
+from datetime import datetime, time, timedelta, timezone
 from enum import Enum
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
@@ -11,7 +12,7 @@ from app.config import settings
 from app.database import get_db
 from app.jobs import run_job
 from app.models import Article
-from app.schemas import ArticleOut, IngestResult, StatsOut
+from app.schemas import ArticleOut, IngestResult, StatsOut, TimelineDayOut
 
 router = APIRouter(prefix="/api", tags=["feed"])
 
@@ -76,6 +77,26 @@ def search_articles(
         .limit(limit)
     )
     return db.scalars(stmt).all()
+
+
+@router.get("/timeline", response_model=list[TimelineDayOut])
+def get_timeline(
+    days: int = Query(5, ge=1, le=14),
+    tz_offset_minutes: int = Query(0, ge=-720, le=840, description="Viewer's UTC offset, so days match their calendar."),
+    db: Session = Depends(get_db),
+):
+    """Top story and story count for each of the last `days` days, oldest first."""
+    offset = timedelta(minutes=tz_offset_minutes)
+    today = (datetime.now(timezone.utc) + offset).date()
+    out: list[TimelineDayOut] = []
+    for back in range(days - 1, -1, -1):
+        day = today - timedelta(days=back)
+        start = datetime.combine(day, time.min, tzinfo=timezone.utc) - offset
+        in_day = (Article.published_at >= start, Article.published_at < start + timedelta(days=1))
+        count = db.scalar(select(func.count(Article.id)).where(*in_day)) or 0
+        top = db.scalars(select(Article).where(*in_day).order_by(Article.impact_score.desc()).limit(1)).first()
+        out.append(TimelineDayOut(date=day, count=count, top=top))
+    return out
 
 
 @router.get("/stats", response_model=StatsOut)

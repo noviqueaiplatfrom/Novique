@@ -8,7 +8,7 @@ supplements (doesn't replace) the hand-curated baseline index in the frontend.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,24 +18,25 @@ from app.models import AIModel, Article
 # Expandable: each pattern should match a specific model name/family, not a
 # generic word, so mention counts stay meaningful.
 MODEL_PATTERNS: list[tuple[str, str]] = [
-    (r"\bGPT-5(\.\d)?\b", "OpenAI"),
-    (r"\bGPT-4\.5\b", "OpenAI"),
-    (r"\bo4(-mini)?\b", "OpenAI"),
-    (r"\bClaude (Opus|Sonnet|Haiku) ?4(\.\d)?\b", "Anthropic"),
-    (r"\bClaude (Opus|Sonnet|Haiku) ?5\b", "Anthropic"),
-    (r"\bGemini ?3(\.\d)?( Pro| Flash| Ultra)?\b", "Google DeepMind"),
-    (r"\bGemini ?2\.5( Pro| Flash)?\b", "Google DeepMind"),
-    (r"\bLlama ?4\b", "Meta AI"),
-    (r"\bGrok ?[234]\b", "xAI"),
-    (r"\bMistral (Large|Medium|Small) ?3?\b", "Mistral AI"),
-    (r"\bQwen ?[23](\.\d)?\b", "Alibaba"),
-    (r"\bDeepSeek[- ]?(V3|R1|R2)\b", "DeepSeek AI"),
-    (r"\bCommand[- ]?R\+?\b", "Cohere"),
-    (r"\bMixtral ?8x22B\b", "Mistral AI"),
-    (r"\bPhi-4\b", "Microsoft AI"),
-    (r"\bFirefunction[- ]?v2\b", "Fireworks AI"),
+    (r"\bGPT-6(\.\d)?( (Luna|Sol|Astra))?\b", "OpenAI"),
+    (r"\bGPT-5(\.\d)?( (Luna|Terra|Sol)|-Codex)?\b", "OpenAI"),
+    (r"\bClaude (Fable|Mythos|Opus|Sonnet|Haiku) ?[45](\.\d)?\b", "Anthropic"),
+    (r"\bGemini ?4( (Argon|Carbon|Hydrogen|Neon))?\b", "Google DeepMind"),
+    (r"\bGemini ?3(\.\d)?( Pro| Flash(-Lite)?| Ultra)?\b", "Google DeepMind"),
+    (r"\bMuse Spark\b", "Meta AI"),
+    (r"\bLlama ?4( (Maverick|Scout|Behemoth))?\b", "Meta AI"),
+    (r"\bGrok ?[45](\.\d)?\b", "xAI"),
+    (r"\bMistral (Large|Medium|Small) ?[34](\.\d)?\b", "Mistral AI"),
+    (r"\bQwen ?[34](\.\d)?\b", "Alibaba"),
+    (r"\bDeepSeek[- ]?(V4(\.\d)?(-(Pro|Flash))?|R[12])\b", "DeepSeek AI"),
+    (r"\b(?-i:Command A)(\+| Reasoning| Vision| Translate)?(?![\w+])", "Cohere"),
+    (r"\bPhi-4(-[a-z0-9]+)*\b", "Microsoft AI"),
+    (r"\bNemotron ?3(\.5)?( (Nano|Super|Ultra|Lightning)( Omni)?)?\b", "NVIDIA"),
+    (r"\b(?-i:Composer 2)\b", "Cursor"),
+    (r"\bKimi K2(\.\d)?\b", "Moonshot AI"),
 ]
 
+# Case-insensitive, except the (?-i:...) names that are also ordinary English.
 _COMPILED = [(re.compile(pat, re.IGNORECASE), maker) for pat, maker in MODEL_PATTERNS]
 
 MENTION_THRESHOLD = 2  # distinct articles within 30d before we call it "trending"
@@ -46,7 +47,8 @@ def _slugify(name: str) -> str:
 
 
 def discover_trending_models(db: Session) -> dict:
-    now = datetime.now()
+    # published_at is timezone-aware; a naive now() makes the 7-day comparison below raise.
+    now = datetime.now(timezone.utc)
     window_30d = now - timedelta(days=30)
     window_7d = now - timedelta(days=7)
 
@@ -63,9 +65,14 @@ def discover_trending_models(db: Session) -> dict:
             if not m:
                 continue
             name = re.sub(r"\s+", " ", m.group(0)).strip()
+            # Same model in different casing ("gpt-6.3" vs "GPT-6.3") is one entry;
+            # keep the first spelling that isn't all lowercase for display.
+            key = _slugify(name)
             entry = found.setdefault(
-                name, {"maker": maker, "mentions_30d": set(), "mentions_7d": set(), "blurb": a.summary_30s or a.title, "topics": set()}
+                key, {"name": name, "maker": maker, "mentions_30d": set(), "mentions_7d": set(), "blurb": a.summary_30s or a.title, "topics": set()}
             )
+            if entry["name"].islower() and not name.islower():
+                entry["name"] = name
             entry["mentions_30d"].add(a.id)
             if a.published_at >= window_7d:
                 entry["mentions_7d"].add(a.id)
@@ -73,10 +80,10 @@ def discover_trending_models(db: Session) -> dict:
                 entry["topics"].update(a.topics)
 
     created, updated = 0, 0
-    for name, info in found.items():
+    for slug, info in found.items():
         if len(info["mentions_30d"]) < MENTION_THRESHOLD:
             continue
-        slug = _slugify(name)
+        name = info["name"]
         row = db.scalar(select(AIModel).where(AIModel.slug == slug))
         if row is None:
             row = AIModel(
