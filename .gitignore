@@ -24,7 +24,6 @@ frontend/.env.local
 .DS_Store
 .idea/
 .vscode/
-.claude/
 
 # Internal docs (not code, not for the public repo)
 /Novique - CEO and CTO Roles.docx
