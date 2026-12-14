@@ -34,8 +34,6 @@ const SNAPSHOT_STATS: { label: string; value: number }[] = [
   { label: "Major Announcements", value: 5 },
 ];
 
-const TRENDING_TODAY = ["AI Agents", "MCP", "Reasoning", "Video Generation", "Enterprise AI"];
-
 // Trending Technologies: proportional bars, longest = most trending
 const TRENDING_TECH = [
   { name: "AI Agents", pct: 100 },
@@ -106,8 +104,10 @@ const BREAKING_CATEGORIES: { key: string; label: string; keywords: string[] }[] 
 // Keywords used to identify model-focused coverage for the "Most Impactful Models" ranking
 const MODEL_KEYWORDS = ["gpt", "claude", "gemini", "llama", "mistral", "grok", "model", "llm"];
 
-const getHaystack = (a: { title: string; topics: string[] | null; summary_30s: string | null }) =>
-  `${a.title} ${(a.topics ?? []).join(" ")} ${a.summary_30s ?? ""}`.toLowerCase();
+// Source is included so e.g. every GitHub repo matches the "github" keyword in
+// Open Source even when its title and summary never mention GitHub.
+const getHaystack = (a: { title: string; source: string; topics: string[] | null; summary_30s: string | null }) =>
+  `${a.title} ${a.source} ${(a.topics ?? []).join(" ")} ${a.summary_30s ?? ""}`.toLowerCase();
 
 const matchesKeywords = (haystack: string, keywords: string[]) => keywords.some((k) => haystack.includes(k));
 
@@ -281,11 +281,19 @@ function IntelligencePageInner() {
   const { token } = useAuth();
   const qc = useQueryClient();
   const searchParams = useSearchParams();
-  const [sort, setSort] = useState<Sort>("impact");
+  // Deep links from the homepage: ?topic=Agents&sort=recent lands on exactly the
+  // batch the homepage counted, with that topic pre-selected.
+  const [sort, setSort] = useState<Sort>(() => {
+    const s = searchParams.get("sort");
+    return s === "recent" || s === "trend" || s === "impact" ? s : "impact";
+  });
   const [kind, setKind] = useState<Kind>("all");
   const [mode, setMode] = useState<Mode>("discover");
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") ?? "");
-  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [selectedTopics, setSelectedTopics] = useState<string[]>(() => {
+    const t = searchParams.get("topic");
+    return t ? [t] : [];
+  });
   const [selectedQuickFilters, setSelectedQuickFilters] = useState<string[]>([]);
   const [activeBreaking, setActiveBreaking] = useState<string | null>(null);
   const effectiveMode: Mode = token ? mode : "discover";
@@ -376,6 +384,17 @@ function IntelligencePageInner() {
     const seen = new Set<string>();
     data.forEach((a) => (a.topics ?? []).forEach((t) => seen.add(t)));
     return Array.from(seen).sort();
+  }, [data]);
+
+  // Trending Today: most frequent topics in the live batch, so every chip maps
+  // to articles that actually carry that topic.
+  const trendingToday = useMemo(() => {
+    const counts = new Map<string, number>();
+    (data ?? []).forEach((a) => (a.topics ?? []).forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([label, count]) => ({ label, count }));
   }, [data]);
 
   // Personalization signals
@@ -737,13 +756,21 @@ function IntelligencePageInner() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mr-1">Trending Today</span>
-            {TRENDING_TODAY.map((t) => (
+            {!hasFeedData && <span className="text-[11px] text-zinc-500">{loadingText}</span>}
+            {trendingToday.map((t) => (
               <button
-                key={t}
-                onClick={() => setSearchQuery(t)}
-                className="rounded-full border border-white/[0.06] bg-white/[0.02] px-3 py-1 text-[11px] font-semibold text-zinc-300 hover:border-accent/40 hover:text-accent transition-all"
+                key={t.label}
+                onClick={() => {
+                  toggleTopic(t.label);
+                  document.getElementById("breaking-intelligence")?.scrollIntoView({ behavior: "smooth" });
+                }}
+                className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-all ${
+                  selectedTopics.includes(t.label)
+                    ? "border-accent/60 bg-accent/15 text-white"
+                    : "border-white/[0.06] bg-white/[0.02] text-zinc-300 hover:border-accent/40 hover:text-accent"
+                }`}
               >
-                {t}
+                {t.label} <span className="text-zinc-500">{t.count}</span>
               </button>
             ))}
           </div>
@@ -751,7 +778,7 @@ function IntelligencePageInner() {
         </section>
 
         {/* SECTION 2: BREAKING INTELLIGENCE (live feed + sidebar) */}
-        <section className="flex flex-col gap-6">
+        <section id="breaking-intelligence" className="flex flex-col gap-6 scroll-mt-24">
           <SectionHeader
             eyebrow="Section 02"
             title="Breaking Intelligence"

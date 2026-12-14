@@ -62,7 +62,7 @@ export default function Home() {
     const modelLaunches = items.filter((a) => hasTopic(a, /model/i)).length;
     const breakthroughs = items.filter((a) => a.kind === "paper" || hasTopic(a, /research|breakthrough/i)).length;
     const fundingRounds = items.filter((a) => hasTopic(a, /fund/i)).length;
-    const osLaunches = items.filter((a) => hasTopic(a, /open.?source/i)).length;
+    const osLaunches = items.filter((a) => a.source === "GitHub" || hasTopic(a, /open.?source/i)).length;
     const momentumIndex = items.length
       ? Math.round(items.reduce((sum, a) => sum + a.trend_score, 0) / items.length)
       : 0;
@@ -785,7 +785,7 @@ export default function Home() {
                 {trendingTopics.map((topic, i) => (
                   <Link
                     key={topic.label}
-                    href={`/intelligence?q=${encodeURIComponent(topic.label)}`}
+                    href={`/intelligence?topic=${encodeURIComponent(topic.label)}&sort=${sort}#breaking-intelligence`}
                     className={`flex items-center gap-2 px-5 py-2.5 rounded-full border text-xs font-bold transition-all shrink-0 hover:scale-[1.03] cursor-pointer ${
                       i === 0
                         ? "bg-[#6C63FF]/10 border-[#6C63FF]/30 text-[#C084FC]"
