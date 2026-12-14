@@ -295,6 +295,10 @@ export default function ModelsPage() {
     const matchesTags = activeTags.size === 0 || Array.from(activeTags).every((t) => m.tags.includes(t));
     return matchesSearch && matchesTags;
   });
+  const isFiltering = activeTags.size > 0 || searchQuery.trim().length > 0;
+  // How many models a tag would leave if added to the current selection.
+  const countWith = (tag: PurposeTag) =>
+    MODELS.filter((m) => m.tags.includes(tag) && Array.from(activeTags).every((t) => m.tags.includes(t))).length;
 
   return (
     <div className="min-h-screen bg-ink text-textPrimary relative font-sans selection:bg-accent/30 selection:text-white">
@@ -324,17 +328,19 @@ export default function ModelsPage() {
           <div className="flex flex-wrap gap-2">
             {PURPOSE_TAGS.map((tag) => {
               const active = activeTags.has(tag);
+              const count = active ? filteredModels.length : countWith(tag);
               return (
                 <button
                   key={tag}
                   onClick={() => toggleTag(tag)}
-                  className={`text-xs font-bold px-3.5 py-1.5 rounded-full border transition-all ${
+                  disabled={!active && count === 0}
+                  className={`text-xs font-bold px-3.5 py-1.5 rounded-full border transition-all disabled:opacity-35 disabled:cursor-not-allowed ${
                     active
                       ? "bg-accent border-accent text-white"
                       : "bg-panel border-white/[0.08] text-textSecondary hover:border-accent/40 hover:text-white"
                   }`}
                 >
-                  {tag}
+                  {tag} <span className={active ? "text-white/70" : "text-zinc-600"}>{count}</span>
                 </button>
               );
             })}
@@ -349,7 +355,8 @@ export default function ModelsPage() {
           </div>
         </div>
 
-        {/* Featured sections */}
+        {/* Featured sections (hidden while filtering so results sit right under the filters) */}
+        {!isFiltering && (
         <div className="flex flex-col gap-10">
           {FEATURED_SECTIONS.map((sec) => (
             <section key={sec.title} className="flex flex-col gap-4">
@@ -367,13 +374,22 @@ export default function ModelsPage() {
             </section>
           ))}
         </div>
+        )}
 
         {/* Main model grid */}
-        <div className="border-t border-white/[0.05] pt-10">
+        <div className={isFiltering ? "" : "border-t border-white/[0.05] pt-10"}>
           <div className="mb-6">
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-tealAccent mb-1.5 block">Full Index</span>
-            <h2 className="text-2xl font-display font-extrabold text-white">All Models</h2>
-            <p className="text-sm text-textSecondary mt-1">Deep specifications, capability reviews, and adoption trend tracking for every tracked model.</p>
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-tealAccent mb-1.5 block">
+              {isFiltering ? "Filtered Results" : "Full Index"}
+            </span>
+            <h2 className="text-2xl font-display font-extrabold text-white">
+              {isFiltering ? `${filteredModels.length} ${filteredModels.length === 1 ? "model matches" : "models match"}` : "All Models"}
+            </h2>
+            <p className="text-sm text-textSecondary mt-1">
+              {isFiltering
+                ? [Array.from(activeTags).join(" + "), searchQuery.trim() && `"${searchQuery.trim()}"`].filter(Boolean).join(", ")
+                : "Deep specifications, capability reviews, and adoption trend tracking for every tracked model."}
+            </p>
           </div>
 
           {filteredModels.length === 0 ? (

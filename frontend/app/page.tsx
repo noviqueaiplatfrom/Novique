@@ -48,7 +48,13 @@ export default function Home() {
     queryFn: () => fetchTimeline(5),
     refetchInterval: 5 * 60000,
   });
-  const { data: reports } = useQuery({ queryKey: ["reports"], queryFn: fetchReports });
+  const { data: reports } = useQuery({ queryKey: ["reports"], queryFn: fetchReports, refetchInterval: 5 * 60000 });
+  const { data: topPapers, isError: papersError } = useQuery({
+    queryKey: ["feed", "papers", "impact"],
+    queryFn: () => fetchFeed("impact", "paper"),
+    refetchInterval: 5 * 60000,
+    select: (rows) => rows.slice(0, 3),
+  });
   const latestReport = reports?.[0];
 
   // Live corpus counters (real totals from the database, not just this page's batch)
@@ -890,7 +896,7 @@ export default function Home() {
           <div data-animate className="flex items-center justify-between pb-3 border-b border-white/[0.05]">
             <div>
               <h2 className="text-2xl font-bold tracking-tight text-white font-plus-jakarta">Research Highlights</h2>
-              <p className="text-xs text-textSecondary mt-0.5">Top three academic paper reviews</p>
+              <p className="text-xs text-textSecondary mt-0.5">The highest-impact papers Novique tracked this week</p>
             </div>
             <Link href="/research" className="text-xs font-semibold text-[#6C63FF] hover:text-[#5a54e5] flex items-center gap-1.5">
               View All Research &rarr;
@@ -898,50 +904,32 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[
-              {
-                title: "KAN: Kolmogorov-Arnold Networks",
-                explanation: "An alternative to Multi-Layer Perceptrons (MLPs). Uses spline-based activation functions on edges rather than nodes, improving interpretability.",
-                citations: "1,240 citations",
-                confidence: "98% Confidence",
-                url: "https://arxiv.org/abs/2404.19756",
-                isProtocol: false
-              },
-              {
-                title: "Model Context Protocol (MCP)",
-                explanation: "Anthropic's open-source architecture connecting AI agents to environments. Standardizes data query formatting to streamline workflows.",
-                citations: "Open Standard",
-                confidence: "96% Confidence",
-                url: "https://github.com/modelcontextprotocol",
-                isProtocol: true
-              },
-              {
-                title: "Attention Is All You Need",
-                explanation: "The foundational paper replacing sequential architectures (RNNs) with self-attention networks, forming the basis of modern generative models.",
-                citations: "112,490 citations",
-                confidence: "100% Confidence",
-                url: "https://arxiv.org/abs/1706.03762",
-                isProtocol: false
-              }
-            ].map((paper, idx) => (
-              <div key={idx} data-animate data-delay={String(idx + 1) as "1" | "2" | "3"} className="bg-[#17253A] border border-white/[0.05] p-6 rounded-3xl hover:border-[#6C63FF]/30 hover:-translate-y-1 transition-all flex flex-col justify-between group">
+            {!topPapers && (
+              <p className="text-xs text-textSecondary md:col-span-3">
+                {papersError ? "Couldn't load this week's papers right now." : "Loading this week's papers..."}
+              </p>
+            )}
+            {topPapers?.map((paper, idx) => (
+              <div key={paper.id} data-animate data-delay={String(idx + 1) as "1" | "2" | "3"} className="bg-[#17253A] border border-white/[0.05] p-6 rounded-3xl hover:border-[#6C63FF]/30 hover:-translate-y-1 transition-all flex flex-col justify-between group">
                 <div>
-                  <div className="flex items-center justify-between text-[10px] font-bold text-[#16C79A] uppercase tracking-widest mb-4">
-                    <span>{paper.confidence}</span>
-                    <span className="text-zinc-500">{paper.citations}</span>
+                  <div className="flex items-center justify-between gap-3 text-[10px] font-bold text-[#16C79A] uppercase tracking-widest mb-4">
+                    <span>Impact {Math.round(paper.impact_score)}</span>
+                    <span className="text-zinc-500">
+                      {new Date(paper.published_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                    </span>
                   </div>
-                  <h4 className="text-base font-display font-extrabold text-white mb-2 group-hover:text-accent transition-colors leading-snug">{paper.title}</h4>
-                  <p className="text-xs text-[#9AA8BD] leading-relaxed mb-4">{paper.explanation}</p>
-
+                  <h4 className="text-base font-display font-extrabold text-white mb-2 group-hover:text-accent transition-colors leading-snug line-clamp-3">{paper.title}</h4>
+                  {paper.author && <p className="text-[10px] text-zinc-500 mb-2 line-clamp-1">{paper.author}</p>}
+                  <p className="text-xs text-[#9AA8BD] leading-relaxed mb-4 line-clamp-4">{paper.summary_30s ?? paper.why_it_matters ?? ""}</p>
                 </div>
                 <div className="border-t border-white/[0.04] pt-4 mt-auto">
                   <a
                     href={paper.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full text-center py-2 bg-[#101B2D]/60 hover:bg-[#101B2D] border border-white/[0.05] hover:border-accent/30 rounded-xl text-xs font-bold text-zinc-300 hover:text-white transition-all block"
+                    className="text-xs font-bold text-[#6C63FF] hover:text-[#5a54e5] transition-colors"
                   >
-                    {paper.isProtocol ? "View Protocol Spec" : "Read Paper"} &rarr;
+                    Read Paper &rarr;
                   </a>
                 </div>
               </div>

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { fetchFeed, fetchOpportunitySignals, fetchSearch, type OpportunitySignals } from "@/lib/api";
+import { fetchActivity, fetchFeed, fetchOpportunitySignals, fetchSearch, type Activity, type OpportunitySignals } from "@/lib/api";
 import * as authApi from "@/lib/auth";
 import type { Kind, Sort } from "@/lib/types";
 import { ArticleCard } from "@/components/ArticleCard";
@@ -25,14 +25,6 @@ const KINDS: { key: Kind; label: string }[] = [
 type Mode = "discover" | "foryou";
 
 // Today's AI Snapshot: mock counts, animated in when the row scrolls into view
-const SNAPSHOT_STATS: { label: string; value: number }[] = [
-  { label: "Intelligence Updates", value: 38 },
-  { label: "Model Releases", value: 6 },
-  { label: "Research Papers", value: 11 },
-  { label: "Funding Events", value: 3 },
-  { label: "Acquisitions", value: 2 },
-  { label: "Major Announcements", value: 5 },
-];
 
 // Trending Technologies: proportional bars, longest = most trending
 const TRENDING_TECH = [
@@ -113,12 +105,6 @@ const matchesKeywords = (haystack: string, keywords: string[]) => keywords.some(
 
 // AI Trend Radar: cooling topics and enterprise adoption have no live backend metric yet,
 // so these two lists are illustrative editorial estimates (same convention as PREDICTION above).
-const DECLINING_TOPICS = [
-  { name: "Generic Chatbot Wrappers", pct: -18 },
-  { name: "Prompt Engineering Guides", pct: -12 },
-  { name: "Basic RAG Tutorials", pct: -9 },
-  { name: "NFT + AI Experiments", pct: -31 },
-];
 
 const ENTERPRISE_ADOPTION = [
   { sector: "Financial Services", pct: 74 },
@@ -212,6 +198,21 @@ const OPPORTUNITY_COLORS: Record<string, string> = {
   "Knowledge & RAG": "#94A3B8",
 };
 
+// "2026-W50" -> "Dec 7 – 13" (Monday to Sunday of that ISO week)
+function isoWeekLabel(isoWeek: string): string {
+  const m = /^(\d{4})-W(\d{1,2})$/.exec(isoWeek);
+  if (!m) return isoWeek;
+  const year = Number(m[1]);
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const monday = new Date(jan4);
+  monday.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (Number(m[2]) - 1) * 7);
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  const fmt = (d: Date, withMonth: boolean) =>
+    d.toLocaleDateString("en-US", { timeZone: "UTC", ...(withMonth ? { month: "short" } : {}), day: "numeric" });
+  return `${fmt(monday, true)} \u2013 ${fmt(sunday, sunday.getUTCMonth() !== monday.getUTCMonth())}`;
+}
+
 function OpportunitySignalsChart({ data }: { data: OpportunitySignals | undefined }) {
   if (!data || data.weeks.length === 0) {
     return (
@@ -226,7 +227,11 @@ function OpportunitySignalsChart({ data }: { data: OpportunitySignals | undefine
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5);
-  const max = Math.max(1, ...data.weeks.flatMap((w) => data.topics.map((t) => Number(w[t]) || 0)));
+  const weeks = data.weeks.map((w) => {
+    const segments = data.topics.map((t) => ({ topic: t, value: Number(w[t]) || 0 })).filter((x) => x.value > 0);
+    return { week: String(w.week), segments, total: segments.reduce((sum, x) => sum + x.value, 0) };
+  });
+  const maxTotal = Math.max(1, ...weeks.map((w) => w.total));
 
   return (
     <div className="bg-panel border border-white/[0.05] rounded-2xl p-5 flex flex-col gap-4">
@@ -237,24 +242,24 @@ function OpportunitySignalsChart({ data }: { data: OpportunitySignals | undefine
         </p>
       </div>
 
-      <div className="flex items-end gap-1.5 h-24">
-        {data.weeks.map((w) => {
-          const weekTotal = data.topics.reduce((sum, t) => sum + (Number(w[t]) || 0), 0);
-          return (
-            <div key={String(w.week)} className="flex-1 flex flex-col-reverse gap-px" title={`${w.week}: ${weekTotal} signals`}>
-              {data.topics.map((t) => {
-                const v = Number(w[t]) || 0;
-                if (v === 0) return null;
-                return (
-                  <div
-                    key={t}
-                    style={{ height: `${(v / max) * 100}%`, backgroundColor: OPPORTUNITY_COLORS[t] ?? "#6C63FF", minHeight: 2 }}
-                  />
-                );
-              })}
+      <div className="flex items-stretch gap-2">
+        {weeks.map((w) => (
+          <div key={w.week} className="flex-1 min-w-0 flex flex-col gap-1.5">
+            <span className="text-[10px] font-bold text-zinc-300 text-center tabular-nums">{w.total}</span>
+            <div className="h-28 flex flex-col justify-end">
+              <div
+                className="w-full flex flex-col-reverse rounded-md overflow-hidden"
+                style={{ height: `${(w.total / maxTotal) * 100}%` }}
+                title={`${isoWeekLabel(w.week)}: ${w.segments.map((x) => `${x.topic} ${x.value}`).join(", ")}`}
+              >
+                {w.segments.map((x) => (
+                  <div key={x.topic} style={{ flexGrow: x.value, backgroundColor: OPPORTUNITY_COLORS[x.topic] ?? "#6C63FF" }} />
+                ))}
+              </div>
             </div>
-          );
-        })}
+            <span className="text-[9px] text-zinc-500 text-center leading-tight">{isoWeekLabel(w.week)}</span>
+          </div>
+        ))}
       </div>
 
       <div className="flex flex-wrap gap-2.5">
@@ -308,31 +313,67 @@ function IntelligencePageInner() {
       prev.includes(label) ? prev.filter((t) => t !== label) : [...prev, label]
     );
 
-  // Animated "Today's AI Snapshot" counters: count up once the row scrolls into view
-  const [snapshotCounts, setSnapshotCounts] = useState(SNAPSHOT_STATS.map(() => 0));
+  const { data: activity } = useQuery<Activity>({
+    queryKey: ["activity", 7],
+    queryFn: () => fetchActivity(7),
+    refetchInterval: 5 * 60000,
+  });
+  const snapshotStats = useMemo(
+    () => [
+      { label: "Intelligence Updates", value: activity?.total ?? 0 },
+      { label: "Model Mentions", value: activity?.model_mentions ?? 0 },
+      { label: "Research Papers", value: activity?.papers ?? 0 },
+      { label: "Funding Events", value: activity?.funding ?? 0 },
+      { label: "Acquisitions", value: activity?.acquisitions ?? 0 },
+      { label: "Launches & Releases", value: activity?.launches ?? 0 },
+    ],
+    [activity]
+  );
+  // Topics with the biggest week-over-week drop; needs a few stories last week to mean anything.
+  const coolingTopics = useMemo(
+    () =>
+      (activity?.topics ?? [])
+        .filter((t) => t.previous >= 3 && t.count < t.previous)
+        .map((t) => ({ name: t.topic, pct: Math.round(((t.count - t.previous) / t.previous) * 100), count: t.count, previous: t.previous }))
+        .sort((a, b) => a.pct - b.pct)
+        .slice(0, 4),
+    [activity]
+  );
+
+  // Animated snapshot counters: count up once the row scrolls into view and data is in
+  const [snapshotCounts, setSnapshotCounts] = useState(snapshotStats.map(() => 0));
   const snapshotRef = useRef<HTMLDivElement>(null);
 
+  const snapshotAnimated = useRef(false);
   useEffect(() => {
-    if (!snapshotRef.current) return;
+    if (!snapshotRef.current || !activity) return;
+    if (snapshotAnimated.current) {
+      setSnapshotCounts(snapshotStats.map((s) => s.value));
+      return;
+    }
+    let timer: ReturnType<typeof setInterval> | undefined;
     const obs = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
         obs.disconnect();
-        const duration = 900;
+        snapshotAnimated.current = true;
         const steps = 40;
         let step = 0;
-        const timer = setInterval(() => {
+        timer = setInterval(() => {
           step++;
           const ease = 1 - Math.pow(1 - step / steps, 3);
-          setSnapshotCounts(SNAPSHOT_STATS.map((s) => Math.round(s.value * ease)));
+          setSnapshotCounts(snapshotStats.map((s) => Math.round(s.value * ease)));
           if (step >= steps) clearInterval(timer);
-        }, duration / steps);
+        }, 900 / steps);
       },
       { threshold: 0.3 }
     );
     obs.observe(snapshotRef.current);
-    return () => obs.disconnect();
-  }, []);
+    return () => {
+      obs.disconnect();
+      if (timer) clearInterval(timer);
+    };
+  }, [activity, snapshotStats]);
 
   // Feed fetching: auto-refresh every 60 seconds
   const { data, isLoading, isError } = useQuery({
@@ -745,11 +786,11 @@ function IntelligencePageInner() {
 
           {/* Today's AI Snapshot (weekly activity score) */}
           <div ref={snapshotRef} className="flex flex-col gap-4">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#94A3B8]">Weekly Activity Score</span>
+            <span className="text-xs font-bold uppercase tracking-widest text-[#94A3B8]">Weekly Activity Score <span className="normal-case tracking-normal font-semibold text-zinc-500">&middot; last 7 days of tracked coverage</span></span>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {SNAPSHOT_STATS.map((s, i) => (
+            {snapshotStats.map((s, i) => (
               <div key={s.label} className="bg-panel border border-white/[0.05] rounded-2xl px-4 py-4 text-center">
-                <span className="block text-2xl font-display font-extrabold text-white">{snapshotCounts[i]}</span>
+                <span className="block text-2xl font-display font-extrabold text-white">{activity ? snapshotCounts[i] : "–"}</span>
                 <span className="block text-[10px] text-textSecondary mt-1 leading-tight">{s.label}</span>
               </div>
             ))}
@@ -1208,21 +1249,24 @@ function IntelligencePageInner() {
               </div>
             </div>
 
-            {/* Declining Topics (illustrative) */}
+            {/* Cooling topics: week-over-week drop in tracked stories */}
             <div className="bg-panel border border-white/[0.05] rounded-3xl p-6 shadow-md">
               <h4 className="text-xs font-bold uppercase tracking-widest text-[#94A3B8] mb-4 flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-negative" />
                 Cooling Topics
               </h4>
               <div className="flex flex-col gap-3">
-                {DECLINING_TOPICS.map((t) => (
-                  <div key={t.name} className="flex items-center justify-between text-xs">
+                {coolingTopics.length === 0 && (
+                  <p className="text-[11px] text-zinc-500">{activity ? "No topic dropped week over week." : "Loading..."}</p>
+                )}
+                {coolingTopics.map((t) => (
+                  <div key={t.name} className="flex items-center justify-between text-xs" title={`${t.count} stories this week vs ${t.previous} the week before`}>
                     <span className="text-zinc-300 font-semibold">{t.name}</span>
                     <span className="text-negative font-bold">{t.pct}%</span>
                   </div>
                 ))}
               </div>
-              <p className="text-[10px] text-zinc-500 mt-4">Illustrative editorial index. No live decline metric is tracked yet.</p>
+              <p className="text-[10px] text-zinc-500 mt-4">Change in tracked stories, last 7 days vs the 7 before.</p>
             </div>
 
             {/* Enterprise Adoption (illustrative) */}

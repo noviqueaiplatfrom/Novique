@@ -88,6 +88,23 @@ export async function fetchStatus(): Promise<PipelineStatus> {
   return res.json();
 }
 
+export interface Activity {
+  days: number;
+  total: number;
+  papers: number;
+  model_mentions: number;
+  funding: number;
+  acquisitions: number;
+  launches: number;
+  topics: { topic: string; count: number; previous: number }[];
+}
+
+export async function fetchActivity(days = 7): Promise<Activity> {
+  const res = await fetchWithTimeout(`${API_URL}/api/activity?days=${days}`);
+  if (!res.ok) throw new Error(`Activity request failed: ${res.status}`);
+  return res.json();
+}
+
 export interface TimelineDay {
   date: string; // YYYY-MM-DD in the viewer's calendar
   count: number;

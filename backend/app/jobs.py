@@ -63,9 +63,9 @@ def _rescore(db: Session) -> dict:
 
 
 def _report(db: Session) -> dict:
-    from app.ingestion.report_gen import generate_weekly_report
+    from app.ingestion.report_gen import refresh_reports
 
-    report = generate_weekly_report(db)
+    report = refresh_reports(db)
     return {"slug": report.slug, "updated": 1, "fetched": report.signal_count}
 
 

@@ -1,6 +1,7 @@
 """Feed + ingest routes."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, time, timedelta, timezone
 from enum import Enum
 
@@ -12,7 +13,7 @@ from app.config import settings
 from app.database import get_db
 from app.jobs import run_job
 from app.models import Article
-from app.schemas import ArticleOut, IngestResult, StatsOut, TimelineDayOut
+from app.schemas import ActivityOut, ArticleOut, IngestResult, StatsOut, TimelineDayOut, TopicActivityOut
 
 router = APIRouter(prefix="/api", tags=["feed"])
 
@@ -33,6 +34,7 @@ def get_feed(
     sort: Sort = Sort.impact,
     kind: Kind | None = Query(None, description="Filter to news or research papers."),
     limit: int = Query(30, ge=1, le=100),
+    days: int | None = Query(None, ge=1, le=365, description="Only items published in the last N days. Impact sort defaults to 7."),
     db: Session = Depends(get_db),
 ):
     """Personalized-feed precursor: the corpus ranked by a chosen signal.
@@ -49,6 +51,12 @@ def get_feed(
     stmt = select(Article)
     if kind is not None:
         stmt = stmt.where(Article.kind == kind.value)
+    # Impact doesn't decay with age, so without a window the top of the list
+    # would freeze on whatever scored highest months ago.
+    if days is None and sort == Sort.impact:
+        days = 7
+    if days is not None:
+        stmt = stmt.where(Article.published_at >= datetime.now(timezone.utc) - timedelta(days=days))
     rows = db.scalars(stmt.order_by(order).limit(limit)).all()
     return rows
 
@@ -97,6 +105,55 @@ def get_timeline(
         top = db.scalars(select(Article).where(*in_day).order_by(Article.impact_score.desc()).limit(1)).first()
         out.append(TimelineDayOut(date=day, count=count, top=top))
     return out
+
+
+_FUNDING = re.compile(r"\b(raises|raised|funding round|series [a-f]\b|seed round|valuation|valued at)", re.I)
+_ACQUISITION = re.compile(r"\b(acquires|acquired|acquisition|to acquire|merger|buys)\b", re.I)
+_LAUNCH = re.compile(r"\b(launch(es|ed)?|releases?|released|unveil(s|ed)?|introduc(es|ed|ing)|announc(es|ed))\b", re.I)
+
+
+@router.get("/activity", response_model=ActivityOut)
+def get_activity(days: int = Query(7, ge=1, le=30), db: Session = Depends(get_db)):
+    """Category counts for the last `days` days, plus per-topic counts against the
+    `days` before that, so the UI can show what's rising and cooling."""
+    from app.ingestion.model_discovery import _COMPILED as MODEL_PATTERNS
+
+    now = datetime.now(timezone.utc)
+    start, prev_start = now - timedelta(days=days), now - timedelta(days=2 * days)
+    rows = db.execute(
+        select(Article.kind, Article.title, Article.summary_30s, Article.topics, Article.published_at).where(
+            Article.published_at >= prev_start, Article.published_at <= now
+        )
+    ).all()
+
+    def aware(d: datetime) -> datetime:
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+    current = [r for r in rows if aware(r.published_at) >= start]
+    topic_now: dict[str, int] = {}
+    topic_prev: dict[str, int] = {}
+    for r in rows:
+        bucket = topic_now if aware(r.published_at) >= start else topic_prev
+        for t in r.topics or []:
+            bucket[t] = bucket.get(t, 0) + 1
+
+    def text(r) -> str:
+        return f"{r.title} {r.summary_30s or ''}"
+
+    news = [r for r in current if r.kind == "news"]
+    return ActivityOut(
+        days=days,
+        total=len(current),
+        papers=sum(1 for r in current if r.kind == "paper"),
+        model_mentions=sum(1 for r in current if any(p.search(text(r)) for p, _ in MODEL_PATTERNS)),
+        funding=sum(1 for r in news if _FUNDING.search(text(r))),
+        acquisitions=sum(1 for r in news if _ACQUISITION.search(text(r))),
+        launches=sum(1 for r in news if _LAUNCH.search(r.title)),
+        topics=sorted(
+            (TopicActivityOut(topic=t, count=topic_now.get(t, 0), previous=topic_prev.get(t, 0)) for t in set(topic_now) | set(topic_prev)),
+            key=lambda x: (-x.count, x.topic),
+        ),
+    )
 
 
 @router.get("/stats", response_model=StatsOut)

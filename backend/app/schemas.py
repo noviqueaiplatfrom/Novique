@@ -46,6 +46,23 @@ class TimelineDayOut(BaseModel):
     top: ArticleOut | None
 
 
+class TopicActivityOut(BaseModel):
+    topic: str
+    count: int
+    previous: int
+
+
+class ActivityOut(BaseModel):
+    days: int
+    total: int
+    papers: int
+    model_mentions: int
+    funding: int
+    acquisitions: int
+    launches: int
+    topics: list[TopicActivityOut]
+
+
 class StatsOut(BaseModel):
     total_articles: int
     total_sources: int

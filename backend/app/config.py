@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     news_interval_seconds: int = 60
     papers_interval_seconds: int = 1800
     rescore_interval_seconds: int = 3600
-    report_interval_seconds: int = 86400
+    report_interval_seconds: int = 3600
     models_interval_seconds: int = 21600
 
     # Shared secret required in the `x-ingest-secret` header to trigger

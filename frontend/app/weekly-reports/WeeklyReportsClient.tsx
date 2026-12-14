@@ -1,51 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
-import { fetchReports, type ReportListItem } from "@/lib/api";
-
-const FALLBACK_REPORTS: ReportListItem[] = [
-  {
-    slug: "july-week-1-2026",
-    title: "Weekly AI Synthesis — July Week 1, 2026",
-    executive_summary: "This week, open-source coding benchmarks surged as local MCP integrations matured. Model updates show Anthropic holding logic advantages while OpenAI expands low-latency audio pipelines.",
-    date_label: "July 5, 2026",
-    week_of: "June 30 – July 5, 2026",
-    signal_count: 0,
-    source_count: 0,
-  },
-  {
-    slug: "june-week-4-2026",
-    title: "Weekly AI Synthesis — June Week 4, 2026",
-    executive_summary: "Academic papers highlighted Kolmogorov-Arnold Networks (KANs) showing competitive scaling against traditional MLPs. VC funding reached new highs for robotics spin-offs.",
-    date_label: "June 28, 2026",
-    week_of: "June 23 – June 28, 2026",
-    signal_count: 0,
-    source_count: 0,
-  },
-];
+import { fetchReports } from "@/lib/api";
 
 export default function WeeklyReportsPage() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [reports, setReports] = useState<ReportListItem[]>(FALLBACK_REPORTS);
-  const [isLive, setIsLive] = useState(false);
   const router = useRouter();
+  const { data: reports, isLoading, isError, refetch } = useQuery({
+    queryKey: ["reports"],
+    queryFn: fetchReports,
+    refetchInterval: 5 * 60000,
+  });
 
-  useEffect(() => {
-    fetchReports()
-      .then((live) => {
-        if (live.length > 0) {
-          setReports(live);
-          setIsLive(true);
-        }
-      })
-      .catch(() => {
-        // Keep the static fallback — backend may be cold-starting.
-      });
-  }, []);
-
-  const filteredReports = reports.filter((r) => {
+  const filteredReports = (reports ?? []).filter((r) => {
     const q = searchQuery.toLowerCase();
     return r.title.toLowerCase().includes(q) || r.executive_summary.toLowerCase().includes(q);
   });
@@ -60,13 +30,21 @@ export default function WeeklyReportsPage() {
           <span className="text-[10px] font-extrabold uppercase tracking-widest text-goldAccent mb-1.5 block">Synthesis Archives</span>
           <h1 className="text-3xl md:text-4xl font-display font-extrabold text-white">Weekly Reports</h1>
           <p className="text-sm text-textSecondary mt-1">
-            {isLive
-              ? "Auto-refreshed daily from the live Novique feed — the current week's report updates as new signals come in."
-              : "Download and share comprehensive historical PDF synthesis reports aggregated by Novique models."}
+            Built from the live Novique feed. The current week&apos;s report refreshes every hour as new signals come in.
           </p>
         </div>
 
         <div className="flex flex-col gap-6">
+          {isLoading && <p className="text-sm text-textSecondary">Loading reports...</p>}
+          {isError && (
+            <div className="bg-panel border border-white/[0.05] rounded-3xl p-6 text-sm text-textSecondary flex items-center justify-between gap-4">
+              <span>Couldn&apos;t load reports right now.</span>
+              <button onClick={() => refetch()} className="text-xs font-bold text-goldAccent hover:underline">Try again</button>
+            </div>
+          )}
+          {reports && filteredReports.length === 0 && (
+            <p className="text-sm text-textSecondary">{searchQuery ? "No reports match your search." : "No reports yet."}</p>
+          )}
           {filteredReports.map((report) => (
             <div
               key={report.slug}
@@ -74,7 +52,7 @@ export default function WeeklyReportsPage() {
             >
               <div className="flex-1">
                 <div className="flex items-center gap-3 text-[10px] font-bold text-goldAccent uppercase tracking-widest mb-2">
-                  <span>{report.date_label}</span>
+                  <span>{report.week_of}</span>
                   {report.signal_count > 0 && (
                     <span className="text-zinc-500 font-semibold">
                       {report.signal_count} signals · {report.source_count} sources
