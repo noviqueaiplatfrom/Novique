@@ -8,6 +8,7 @@ import * as authApi from "@/lib/auth";
 import { ArticleCard } from "@/components/ArticleCard";
 import { BriefingStatusCard } from "@/components/BriefingStatusCard";
 import { Navbar } from "@/components/Navbar";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { useAuth } from "./auth-context";
 import { COMPANIES } from "@/lib/companiesData";
 import { MODELS } from "@/lib/modelsData";
@@ -816,31 +817,27 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {[
-              { name: "OpenAI",           momentum: "9.8/10", launch: "GPT-4o realtime API",       funding: "$6.6B raised",      focus: "General Cognitive Intelligence Platforms"    },
-              { name: "Anthropic",        momentum: "9.9/10", launch: "Claude 3.5 Sonnet & MCP",   funding: "$4B Amazon backing", focus: "Safety & Agentic Developer Environments"    },
-              { name: "Google DeepMind",  momentum: "9.4/10", launch: "AlphaFold 3 code release",  funding: "Alphabet backed",   focus: "Scientific & Foundational Models"           },
-              { name: "Meta AI",          momentum: "9.5/10", launch: "Llama 3.1 405B base",       funding: "Meta backed",       focus: "Open Weights & Decentralized Systems"       },
-              { name: "Mistral",          momentum: "8.9/10", launch: "Codestral 22B coder",        funding: "$640M raised",      focus: "Efficient Edge Models"                      },
-              { name: "Cursor (Anysphere)",momentum:"9.7/10", launch: "Composer tab & loops",       funding: "$30M Series A",     focus: "AI Developer Tooling"                       },
-            ].map((company, idx) => (
+            {[...COMPANIES].sort((a, b) => b.momentumScore - a.momentumScore).slice(0, 6).map((company, idx) => (
               <Link
-                key={company.name}
-                href={`/companies/${company.name.toLowerCase().split(" ")[0].replace(/[()]/g, "")}`}
+                key={company.slug}
+                href={`/companies/${company.slug}`}
                 data-animate
                 data-delay={String(idx + 1) as "1" | "2" | "3" | "4" | "5" | "6"}
                 className="bg-[#17253A] border border-white/[0.05] p-5 rounded-3xl hover:border-[#6C63FF]/30 hover:-translate-y-1 transition-all flex flex-col justify-between gap-4 group text-left"
               >
                 <div>
-                  <h4 className="text-sm font-bold text-white group-hover:text-accent transition-colors">{company.name}</h4>
-                  <div className="flex items-center justify-between mt-2 text-[10px] text-zinc-500 font-semibold uppercase tracking-wider">
-                    <span>Momentum: {company.momentum}</span>
-                    <span className="text-[#16C79A]">{company.funding}</span>
+                  <div className="flex items-center gap-3">
+                    <CompanyLogo slug={company.slug} name={company.name} letter={company.logoLetter} size="sm" />
+                    <h4 className="text-sm font-bold text-white group-hover:text-accent transition-colors">{company.name}</h4>
                   </div>
-                  <p className="text-[11px] text-[#9AA8BD] mt-2.5 leading-snug">Focus: {company.focus}</p>
+                  <div className="flex items-center justify-between mt-3 text-[10px] text-zinc-500 font-semibold uppercase tracking-wider">
+                    <span className="shrink-0 whitespace-nowrap">Momentum: {company.momentumScore}/100</span>
+                    <span className="text-[#16C79A] truncate ml-2">{company.fundingHeadline}</span>
+                  </div>
+                  <p className="text-[11px] text-[#9AA8BD] mt-2.5 leading-snug">Focus: {company.tagline}</p>
                 </div>
                 <div className="border-t border-white/[0.04] pt-3 text-[11px] text-[#9AA8BD]">
-                  <span>Latest: <strong className="text-white font-medium">{company.launch}</strong></span>
+                  <span>Latest: <strong className="text-white font-medium">{company.latestModelRelease}</strong></span>
                 </div>
               </Link>
             ))}

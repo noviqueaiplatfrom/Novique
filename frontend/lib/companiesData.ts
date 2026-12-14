@@ -1,4 +1,4 @@
-import { COMPANY_DATABASE } from "@/app/companies/[slug]/CompanyDetailClient";
+import { COMPANY_DATABASE } from "@/lib/companyProfiles";
 
 export type ResearchLevel = "High" | "Moderate" | "Low";
 export type HiringLevel = "High" | "Stable" | "Low";

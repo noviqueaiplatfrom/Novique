@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Navbar } from "@/components/Navbar";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import Link from "next/link";
 import { COMPANIES, type CompanySummary, type CompanySize, type Region, type Trend } from "@/lib/companiesData";
 
@@ -90,17 +91,6 @@ function MomentumBar({ score }: { score: number }) {
         className="h-full rounded-full bg-gradient-to-r from-accent to-tealAccent transition-all duration-[1100ms] ease-out"
         style={{ width: `${width}%` }}
       />
-    </div>
-  );
-}
-
-function CompanyLogo({ letter, size = "md" }: { letter: string; size?: "sm" | "md" }) {
-  const dims = size === "sm" ? "w-8 h-8 text-xs" : "w-11 h-11 text-base";
-  return (
-    <div
-      className={`${dims} shrink-0 rounded-2xl bg-gradient-to-br from-accent/25 to-tealAccent/15 border border-white/[0.08] flex items-center justify-center font-display font-extrabold text-white`}
-    >
-      {letter}
     </div>
   );
 }
@@ -196,7 +186,7 @@ export default function CompaniesPage() {
                 className="shrink-0 w-52 bg-panel border border-white/[0.05] rounded-2xl p-4 hover:border-accent/30 transition-all flex flex-col gap-3"
               >
                 <div className="flex items-center gap-2.5">
-                  <CompanyLogo letter={c.logoLetter} size="sm" />
+                  <CompanyLogo slug={c.slug} name={c.name} letter={c.logoLetter} size="sm" />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-white truncate">{c.name}</p>
                     <p className="text-[10px] text-textSecondary">Momentum <AnimatedNumber value={c.momentumScore} /></p>
@@ -374,7 +364,7 @@ export default function CompaniesPage() {
               href={`/companies/${featuredCompany.slug}`}
               className="bg-gradient-to-br from-accent/10 to-tealAccent/5 border border-accent/20 rounded-3xl p-6 hover:border-accent/40 transition-all flex flex-col md:flex-row md:items-center gap-5"
             >
-              <CompanyLogo letter={featuredCompany.logoLetter} />
+              <CompanyLogo slug={featuredCompany.slug} name={featuredCompany.name} letter={featuredCompany.logoLetter} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h4 className="text-lg font-display font-extrabold text-white">{featuredCompany.name}</h4>
@@ -468,7 +458,7 @@ export default function CompaniesPage() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <CompanyLogo letter={c.logoLetter} />
+                      <CompanyLogo slug={c.slug} name={c.name} letter={c.logoLetter} />
                       <div className="min-w-0">
                         <h4 className="text-base font-bold text-white group-hover:text-accent transition-colors truncate">{c.name}</h4>
                         <p className="text-[11px] text-textSecondary truncate">{c.tagline}</p>
