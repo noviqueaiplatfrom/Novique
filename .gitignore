@@ -28,3 +28,4 @@ frontend/.env.local
 
 # Internal docs (not code, not for the public repo)
 /Novique - CEO and CTO Roles.docx
+.vercel
