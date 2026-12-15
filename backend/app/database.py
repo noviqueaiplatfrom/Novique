@@ -105,6 +105,13 @@ def run_migrations() -> None:
     except Exception as e:
         print(f"[migration] what_changed add skipped: {e}")
 
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE articles ADD COLUMN abstract TEXT;"))
+            print("[migration] abstract added")
+    except Exception as e:
+        print(f"[migration] abstract add skipped: {e}")
+
     # Index ingestion time: /api/status counts "new in the last hour/24h" on it.
     try:
         with engine.begin() as conn:

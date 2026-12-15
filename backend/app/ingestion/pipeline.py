@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.ingestion.clean import clean_items
 from app.ingestion.crawler import RawItem, fetch_arxiv, fetch_hacker_news, fetch_reddit
 from app.ingestion.enrich import enrich_citations
-from app.ingestion.summarize import summarize
+from app.ingestion.summarize import refresh_heuristic_fields, summarize
 from app.models import Article
 from app.scoring import ScoreInput, impact_score, trend_score
 
@@ -91,6 +91,10 @@ def _fetch(fetchers: Sequence[Callable[[], list[RawItem]]]) -> tuple[list[RawIte
 
     items = [item for fetch in fetchers for item in results.get(fetch.__name__, [])]
     return items, health
+
+
+def _abstract(item: RawItem) -> str | None:
+    return item.content[:4000] if item.kind == "paper" and item.content else None
 
 
 def run_pipeline(
@@ -166,6 +170,7 @@ def run_pipeline(
                     points=item.points,
                     num_comments=item.num_comments,
                     citation_count=item.citation_count,
+                    abstract=_abstract(item),
                     summary_30s=ex.summary_30s,
                     why_it_matters=ex.why_it_matters,
                     who_is_impacted=ex.who_is_impacted,
@@ -185,6 +190,8 @@ def run_pipeline(
             existing.points = item.points
             existing.num_comments = item.num_comments
             existing.citation_count = item.citation_count
+            if existing.abstract is None:
+                existing.abstract = _abstract(item)
             existing.impact_score = impact
             existing.trend_score = trend
             updated += 1
@@ -207,6 +214,9 @@ def recompute_all_scores(db: Session) -> dict:
     (cheap, and citation counts may have moved).
     """
     rows = db.scalars(select(Article)).all()
+
+    # Keep tags current when the keyword rules change; LLM-written tags are left alone.
+    retagged = sum(refresh_heuristic_fields(a) for a in rows if a.summarized_by == "heuristic")
 
     topic_counts: Counter[str] = Counter()
     for a in rows:
@@ -231,4 +241,4 @@ def recompute_all_scores(db: Session) -> dict:
         a.trend_score = trend_score(si)
 
     db.commit()
-    return {"rescored": len(rows)}
+    return {"rescored": len(rows), "retagged": retagged}

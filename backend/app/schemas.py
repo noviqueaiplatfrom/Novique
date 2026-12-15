@@ -18,6 +18,7 @@ class ArticleOut(BaseModel):
     points: int
     num_comments: int
     citation_count: int
+    abstract: str | None = None
 
     summary_30s: str | None
     why_it_matters: str | None
@@ -61,6 +62,24 @@ class ActivityOut(BaseModel):
     acquisitions: int
     launches: int
     topics: list[TopicActivityOut]
+
+
+class ResearchSnapshotOut(BaseModel):
+    days: int
+    papers: int
+    breakthroughs: int
+    industry: int
+    high_impact: int
+    benchmarks: int
+    topics: list[TopicActivityOut]
+
+
+class MentionOut(BaseModel):
+    term: str
+    count: int
+    # None when the feed doesn't reach back far enough to cover the earlier period.
+    previous: int | None
+    latest: list[ArticleOut]
 
 
 class StatsOut(BaseModel):

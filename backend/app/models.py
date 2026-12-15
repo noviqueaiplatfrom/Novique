@@ -42,6 +42,7 @@ class Article(Base):
     points: Mapped[int] = mapped_column(Integer, default=0)
     num_comments: Mapped[int] = mapped_column(Integer, default=0)
     citation_count: Mapped[int] = mapped_column(Integer, default=0)  # papers (Semantic Scholar)
+    abstract: Mapped[str | None] = mapped_column(Text, nullable=True)  # papers only
 
     # --- AI Explainer Engine output ---
     summary_30s: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -6,6 +6,7 @@ deterministic heuristic so the whole pipeline still runs end-to-end for a demo.
 """
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -40,18 +41,30 @@ _SYSTEM = (
 )
 
 
-_TOPIC_PATTERNS: list[tuple[list[str], str]] = [
-    (["agent", "autonomous", "agentic", "mcp", "multi-agent", "tool use", "tool call"], "Agents"),
-    (["llm", "language model", "open source", "fine-tun", "quantiz", "gguf", "inference", "transformer"], "LLMs"),
-    (["fund", "raised", "invest", "series a", "series b", "acqui", "valuation", "ipo"], "Funding"),
-    (["robot", "hardware", "embodied", "drone", "sensor", "actuator", "physical"], "Robotics"),
-    (["voice", "audio", "speech", "tts", "whisper", "sound", "real-time audio"], "Voice AI"),
-    (["coding", "code", "cursor", "copilot", "ide", "developer tool", "github", "devtool", "pair programming"], "Developer Tools"),
-    (["hiring", "jobs", "recruit", "career", "resume", "talent", "workforce", "salary", "interview"], "Hiring"),
-    (["safety", "alignment", "jailbreak", "bias", "ethic", "regulation", "policy", "governance"], "AI Safety"),
-    (["image", "video", "vision", "diffusion", "stable diffusion", "sora", "generation", "generative media"], "Generative Media"),
-    (["search", "retrieval", "rag", "embedding", "vector", "knowledge graph"], "Knowledge & RAG"),
+# Whole-word patterns. Plain substring matching tagged "fundamental" as Funding,
+# "provide" as Developer Tools and "research" as Knowledge & RAG.
+_TOPIC_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(p, re.I), label)
+    for p, label in [
+        (r"\b(?:agents?|agentic|multi-agent|mcp|model context protocol|tool[- ](?:use|calls?|calling)|function[- ]calling)\b", "Agents"),
+        (r"\b(?:llms?|(?:large )?language models?|fine-tun\w*|quantiz\w*|gguf|inference|transformers?|open[- ]weights?|foundation models?|reasoning models?|chatbots?)\b", "LLMs"),
+        (r"\b(?:funding|fundrais\w*|series [a-f]|seed round|pre-seed|valuations?|ipo|acqui(?:re[sd]?|ring|sitions?)|investors?|venture capital)\b"
+         r"|\brais(?:es|ed|ing) (?:a |an )?(?:new )?(?:\$|us\$|€|£) ?\d", "Funding"),
+        (r"\b(?:robots?|robotic\w*|embodied|drones?|humanoids?|actuators?|lidar|self-driving|autonomous (?:driving|vehicles?))\b", "Robotics"),
+        (r"\b(?:voice|audio|speech|tts|text-to-speech|whisper|asr)\b", "Voice AI"),
+        (r"\b(?:coding|code|codebases?|cursor|copilot|ides?|developer tools?|dev ?tools?|github|pair programming|programming|software engineering|vs ?code)\b", "Developer Tools"),
+        (r"\b(?:hiring|hires?|jobs?|recruit\w*|careers?|resumes?|talent|workforce|salar(?:y|ies)|layoffs?)\b", "Hiring"),
+        (r"\b(?:safety|alignment|jailbreak\w*|bias(?:es|ed)?|ethic\w*|regulat\w*|governance|guardrails?|red[- ]teaming|misuse|deepfakes?|ai act)\b", "AI Safety"),
+        (r"\b(?:images?|video|vision|visual|diffusion|text-to-(?:image|video)|sora|midjourney|generative media)\b", "Generative Media"),
+        (r"\b(?:retrieval|rag|embeddings?|vector (?:search|databases?|stores?)|knowledge graphs?|semantic search|search engines?|re-?rank\w*)\b", "Knowledge & RAG"),
+    ]
 ]
+
+
+def detect_topics(text: str, kind: str) -> list[str]:
+    detected = [label for rx, label in _TOPIC_PATTERNS if rx.search(text)]
+    return detected[:6] or (["Research"] if kind == "paper" else ["AI"])
+
 
 _WHO: dict[str, str] = {
     "Agents": "Software teams building automation workflows, product managers evaluating AI-native pipelines, and enterprises reducing manual processes.",
@@ -95,17 +108,6 @@ _WATCH: dict[str, str] = {
 
 def _heuristic(item: RawItem, domain: str) -> Explainer:
     """Key-free fallback: derives context from title+content instead of hardcoded strings."""
-    combined = f"{item.title} {item.content or ''}".lower()
-
-    detected: list[str] = []
-    for keywords, label in _TOPIC_PATTERNS:
-        if any(kw in combined for kw in keywords):
-            detected.append(label)
-    if not detected:
-        detected = ["Research"] if item.kind == "paper" else ["AI"]
-
-    primary = detected[0]
-
     blurb = (item.content[:240] + "...") if item.content and len(item.content) > 60 else f"{item.title}."
 
     if item.content and len(item.content) > 120:
@@ -114,6 +116,11 @@ def _heuristic(item: RawItem, domain: str) -> Explainer:
     else:
         why = f"{item.title}."
 
+    # Tag from the title and the lead only (the same text that gets stored), so
+    # refresh_heuristic_fields can re-derive identical tags later.
+    detected = detect_topics(f"{item.title} {blurb} {why}", item.kind)
+    primary = detected[0]
+
     return Explainer(
         summary_30s=blurb,
         key_takeaways=[item.title, f"Source: {domain or item.source}"],
@@ -121,9 +128,23 @@ def _heuristic(item: RawItem, domain: str) -> Explainer:
         who_is_impacted=_WHO.get(primary, "Engineers, product teams, and researchers tracking AI developments."),
         what_changed=_CHANGED.get(primary, "A new development in this area; no direct prior-state comparison is available from the source."),
         what_to_watch=_WATCH.get(primary, "Follow-up coverage, related announcements, and technical deep-dives."),
-        topics=detected[:6],
+        topics=detected,
         sentiment="neutral",
     )
+
+
+def refresh_heuristic_fields(article) -> bool:
+    """Re-derive topics and the topic-based explainer lines of a heuristic
+    article with the current rules. Returns True if anything changed."""
+    detected = detect_topics(f"{article.title} {article.summary_30s or ''} {article.why_it_matters or ''}", article.kind)
+    if detected == (article.topics or []):
+        return False
+    primary = detected[0]
+    article.topics = detected
+    article.who_is_impacted = _WHO.get(primary, "Engineers, product teams, and researchers tracking AI developments.")
+    article.what_changed = _CHANGED.get(primary, "A new development in this area; no direct prior-state comparison is available from the source.")
+    article.what_to_watch = _WATCH.get(primary, "Follow-up coverage, related announcements, and technical deep-dives.")
+    return True
 
 
 def summarize(item: RawItem, domain: str) -> tuple[Explainer, str]:
