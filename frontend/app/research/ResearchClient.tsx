@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
+import { fetchFeed, fetchResearchSnapshot, type ResearchSnapshot } from "@/lib/api";
+import type { Article } from "@/lib/types";
 
 type AudienceKey = "student" | "developer" | "pm" | "founder" | "researcher" | "executive" | "investor";
 
@@ -56,6 +59,11 @@ interface ResearchPaper {
   shouldYouRead: StarItem[];
   aiPrediction?: AIPrediction;
   isProtocol?: boolean;
+  // Papers from the live feed
+  live?: boolean;
+  abstract?: string;
+  whatToWatch?: string;
+  scoreLabels?: [string, string];
 }
 
 const RESEARCH_CATEGORIES = [
@@ -72,13 +80,100 @@ const EMERGING_TECH = [
 
 const TRENDING_TECH = ["AI Agents", "Reasoning Models", "Memory Systems", "Robotics", "Video Generation"];
 
-const SNAPSHOT_STATS = [
-  { label: "Important Papers", value: 31 },
-  { label: "Breakthroughs", value: 6 },
-  { label: "Industry Collaborations", value: 9 },
-  { label: "High Citation Papers", value: 14 },
-  { label: "Benchmark Records", value: 5 },
+type SnapshotKey = "papers" | "breakthroughs" | "industry" | "high_impact" | "benchmarks";
+const SNAPSHOT_TILES: { key: SnapshotKey; label: string }[] = [
+  { key: "papers", label: "Papers Tracked" },
+  { key: "breakthroughs", label: "Breakthrough Claims" },
+  { key: "industry", label: "Industry Mentions" },
+  { key: "high_impact", label: "High-Impact Papers" },
+  { key: "benchmarks", label: "New Benchmarks" },
 ];
+
+// Feed topic tags -> this page's categories.
+const TOPIC_TO_CATEGORY: Record<string, string> = {
+  Agents: "AI Agents",
+  LLMs: "Large Language Models",
+  Robotics: "Robotics",
+  "Voice AI": "Audio",
+  "Developer Tools": "Coding",
+  "AI Safety": "AI Safety",
+  "Generative Media": "Vision",
+  "Knowledge & RAG": "Retrieval",
+};
+
+const CATEGORY_PATTERNS: Record<string, RegExp> = {
+  "Large Language Models": /\b(llms?|language models?|gpt[-\w]*|transformers?)\b/i,
+  "AI Agents": /\b(agents?|agentic|multi-agent)\b/i,
+  Robotics: /\b(robot\w*|embodied|humanoids?|locomotion)\b/i,
+  Vision: /\b(vision|visual|images?|vlms?|mllms?|object detection|segmentation)\b/i,
+  Audio: /\b(audio|speech|voice|asr|tts)\b/i,
+  Video: /\bvideos?\b/i,
+  "Healthcare AI": /\b(medical|clinical|healthcare|patients?|radiolog\w*|disease\w*)\b/i,
+  Biology: /\b(protein\w*|molecul\w*|biolog\w*|genom\w*|drug\w*|dna|rna)\b/i,
+  Finance: /\b(financ\w*|trading|stocks?|portfolio\w*|banking|econom\w*)\b/i,
+  Cybersecurity: /\b(security|attacks?|adversarial|jailbreak\w*|malware|vulnerab\w*|privacy)\b/i,
+  Coding: /\b(code|coding|programming|software engineering|compilers?|repositor\w*)\b/i,
+  Education: /\b(educat\w*|students?|curricul\w*|teaching|tutor\w*)\b/i,
+  "Autonomous Systems": /\b(autonomous|self-driving|vehicles?|drones?|uavs?)\b/i,
+  Reasoning: /\b(reason\w*|chain-of-thought|planning)\b/i,
+  Retrieval: /\b(retriev\w*|rag|embeddings?|recommend\w*)\b/i,
+  "Reinforcement Learning": /reinforcement learning|\brl\b|\brlhf\b|reward models?|policy optimization/i,
+  "Explainable AI": /\b(explainab\w*|interpretab\w*|mechanistic)\b/i,
+  "AI Safety": /\b(safety|alignment|misuse|harmful|red[- ]teaming|guardrails?|deceptive|rogue)\b/i,
+};
+
+const TECH_PATTERNS: Record<string, RegExp> = {
+  "AI Agents": /\bagent/i,
+  "Long-Term Memory": /long-term memory|episodic memory|\bmemory (systems?|modules?|banks?|architectures?)|agent memory|hypergraph memory/i,
+  "World Models": /world models?/i,
+  Robotics: /\brobot|embodied|humanoid/i,
+  "Video Generation": /video (generation|diffusion|synthesis)|text-to-video/i,
+  "Self-Improving Models": /self-(improv|refin|evol|play|correct|reflect)|continual learning/i,
+  "Multimodal AI": /multimodal|multi-modal|vision-language|\bvlms?\b|\bmllms?\b|audio-visual/i,
+  "Scientific AI": /scien|molecul|protein|physics|chemi|materials|polymer|biolog/i,
+};
+
+function fromArticle(a: Article): ResearchPaper {
+  const text = `${a.title} ${a.abstract ?? a.summary_30s ?? ""}`;
+  const fromTopics = (a.topics ?? []).map((t) => TOPIC_TO_CATEGORY[t]).filter(Boolean);
+  const categories = RESEARCH_CATEGORIES.filter((c) => fromTopics.includes(c) || CATEGORY_PATTERNS[c]?.test(text)).slice(0, 4);
+  const authors = (a.author ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const maker = authors.length > 3 ? `${authors.slice(0, 3).join(", ")}, et al.` : authors.join(", ") || a.source;
+  const date = new Date(a.published_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return {
+    title: a.title,
+    maker,
+    explanation: a.summary_30s ?? "",
+    citations: a.citation_count > 0 ? `${a.citation_count} citations` : "New this week",
+    impact: a.who_is_impacted ?? "",
+    confidence: `${a.source} \u00b7 ${date}`,
+    url: a.url,
+    categories,
+    keyContribution: "",
+    practicalApplications: [],
+    industriesAffected: [],
+    relatedTechnologies: (a.topics ?? []).filter((t) => t !== "Research" && t !== "AI"),
+    researchImpactScore: Math.round(a.impact_score),
+    futureImpactScore: Math.round(a.trend_score),
+    likelyAdoption: "",
+    potentialIndustries: [],
+    audiences: {},
+    realWorldApplications: [],
+    companiesLikelyToAdopt: [],
+    modelsLikelyToBenefit: [],
+    buildsUpon: [],
+    inspired: [],
+    startupOpportunities: [],
+    productOpportunities: [],
+    industryImpact: [],
+    learningRecommendations: [],
+    shouldYouRead: [],
+    live: true,
+    abstract: a.abstract ?? undefined,
+    whatToWatch: a.what_to_watch ?? undefined,
+    scoreLabels: ["Impact Score", "Trend Momentum"],
+  };
+}
 
 function slugify(title: string) {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -464,32 +559,62 @@ export default function ResearchPage() {
   const [followedAuthors, setFollowedAuthors] = useState<Record<string, boolean>>({});
   const [followedTopics, setFollowedTopics] = useState<Record<string, boolean>>({});
 
-  // Animated Research Snapshot counters
+  const { data: snapshot, isError: snapshotError } = useQuery<ResearchSnapshot>({
+    queryKey: ["research-snapshot"],
+    queryFn: () => fetchResearchSnapshot(7),
+    refetchInterval: 5 * 60_000,
+  });
+  const { data: feedPapers, isLoading: papersLoading, isError: papersError } = useQuery({
+    queryKey: ["research-papers"],
+    queryFn: () => fetchFeed("impact", "paper"),
+    refetchInterval: 5 * 60_000,
+  });
+
+  // Animated Research Snapshot counters: count up once when first seen, then update in place.
   const snapshotRef = useRef<HTMLDivElement>(null);
-  const [snapCounts, setSnapCounts] = useState<number[]>(SNAPSHOT_STATS.map(() => 0));
+  const [snapCounts, setSnapCounts] = useState<number[]>(SNAPSHOT_TILES.map(() => 0));
+  const [snapVisible, setSnapVisible] = useState(false);
+  const snapAnimated = useRef(false);
 
   useEffect(() => {
     if (!snapshotRef.current) return;
-    const targets = SNAPSHOT_STATS.map((s) => s.value);
     const obs = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
         obs.disconnect();
-        const duration = 900;
-        const steps = 40;
-        let step = 0;
-        const timer = setInterval(() => {
-          step++;
-          const ease = 1 - Math.pow(1 - step / steps, 3);
-          setSnapCounts(targets.map((t) => Math.round(t * ease)));
-          if (step >= steps) clearInterval(timer);
-        }, duration / steps);
+        setSnapVisible(true);
       },
       { threshold: 0.3 }
     );
     obs.observe(snapshotRef.current);
     return () => obs.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!snapVisible || !snapshot) return;
+    const targets = SNAPSHOT_TILES.map((t) => snapshot[t.key]);
+    if (snapAnimated.current) {
+      setSnapCounts(targets);
+      return;
+    }
+    snapAnimated.current = true;
+    const duration = 900;
+    const steps = 40;
+    let step = 0;
+    const timer = setInterval(() => {
+      step++;
+      const ease = 1 - Math.pow(1 - step / steps, 3);
+      setSnapCounts(targets.map((t) => Math.round(t * ease)));
+      if (step >= steps) clearInterval(timer);
+    }, duration / steps);
+    return () => clearInterval(timer);
+  }, [snapVisible, snapshot]);
+
+  const liveTrending = (snapshot?.topics ?? [])
+    .filter((t) => TOPIC_TO_CATEGORY[t.topic] && t.count > 0)
+    .slice(0, 5)
+    .map((t) => TOPIC_TO_CATEGORY[t.topic]);
+  const trendingTech = liveTrending.length > 0 ? liveTrending : TRENDING_TECH;
 
   // Load Save & Follow state from localStorage on mount
   useEffect(() => {
@@ -536,14 +661,18 @@ export default function ResearchPage() {
 
   const toggleExpand = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
 
-  const filteredPapers = papers.filter((p) => {
+  const matches = (p: ResearchPaper) => {
     const q = searchQuery.toLowerCase();
-    const searchable = `${p.title} ${p.maker} ${p.explanation} ${p.keyContribution} ${p.relatedTechnologies.join(" ")}`.toLowerCase();
+    const searchable = `${p.title} ${p.maker} ${p.explanation} ${p.abstract ?? ""} ${p.keyContribution} ${p.relatedTechnologies.join(" ")} ${p.categories.join(" ")}`.toLowerCase();
     const matchesSearch = !q || searchable.includes(q);
     const matchesCategory = !activeCategory || p.categories.includes(activeCategory);
-    const matchesTech = !activeTech || searchable.includes(activeTech.toLowerCase());
+    const matchesTech = !activeTech || searchable.includes(activeTech.toLowerCase()) || !!TECH_PATTERNS[activeTech]?.test(searchable);
     return matchesSearch && matchesCategory && matchesTech;
-  });
+  };
+  const filtering = !!searchQuery || !!activeCategory || !!activeTech;
+  const livePapers = (feedPapers ?? []).map(fromArticle).filter(matches);
+  // This week's ten strongest papers by default; filters search everything fetched.
+  const filteredPapers = [...(filtering ? livePapers : livePapers.slice(0, 10)), ...papers.filter(matches)];
 
   return (
     <div className="min-h-screen bg-ink text-textPrimary relative font-sans selection:bg-accent/30 selection:text-white">
@@ -562,20 +691,20 @@ export default function ResearchPage() {
         {/* Research Snapshot */}
         <div ref={snapshotRef} className="flex flex-col gap-5">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-widest text-textSecondary">Today's Research Snapshot</h3>
+            <h3 className="text-xs font-bold uppercase tracking-widest text-textSecondary">This Week's Research Snapshot</h3>
             <div className="h-[1px] bg-white/[0.06] flex-1 ml-4" />
           </div>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-            {SNAPSHOT_STATS.map((s, idx) => (
+            {SNAPSHOT_TILES.map((s, idx) => (
               <div key={s.label} className="bg-panel border border-white/[0.05] p-5 rounded-2xl hover:border-accent/30 hover:-translate-y-1 transition-all">
-                <span className="block text-3xl font-display font-black tabular-nums text-white">{snapCounts[idx]}</span>
+                <span className="block text-3xl font-display font-black tabular-nums text-white">{snapshotError && !snapshot ? "?" : snapCounts[idx]}</span>
                 <span className="text-[10px] font-bold text-textSecondary uppercase tracking-wider mt-1 block">{s.label}</span>
               </div>
             ))}
           </div>
           <div className="bg-panel border border-white/[0.05] rounded-2xl p-4 flex flex-wrap items-center gap-2.5">
             <span className="text-[10px] font-extrabold uppercase tracking-widest text-tealAccent shrink-0 mr-1">Trending Technologies:</span>
-            {TRENDING_TECH.map((t) => (
+            {trendingTech.map((t) => (
               <button
                 key={t}
                 onClick={() => setSearchQuery(t)}
@@ -643,6 +772,11 @@ export default function ResearchPage() {
 
         {/* Research Intelligence Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {(papersLoading || papersError) && (
+            <div className="md:col-span-2 bg-panel border border-white/[0.05] p-10 rounded-3xl text-center text-zinc-500 text-sm">
+              {papersLoading ? "Loading this week's papers..." : "Couldn't load this week's papers right now. Showing the foundational papers below."}
+            </div>
+          )}
           {filteredPapers.map((paper) => {
             const key = paper.title;
             const isExpanded = !!expanded[key];
@@ -676,21 +810,25 @@ export default function ResearchPage() {
                   <span className="text-xs text-zinc-500 font-medium block mb-4">Authors: {paper.maker}</span>
                   <p className="text-sm text-textSecondary leading-relaxed mb-5 font-normal">{paper.explanation}</p>
 
-                  <div className="bg-secondaryBg/50 border border-white/[0.05] rounded-xl p-4 mb-5">
-                    <span className="text-[10px] font-bold text-goldAccent uppercase tracking-wider block mb-1">Key Contribution</span>
-                    <p className="text-xs text-zinc-300 leading-relaxed font-semibold">{paper.keyContribution}</p>
-                  </div>
+                  {paper.keyContribution && (
+                    <div className="bg-secondaryBg/50 border border-white/[0.05] rounded-xl p-4 mb-5">
+                      <span className="text-[10px] font-bold text-goldAccent uppercase tracking-wider block mb-1">Key Contribution</span>
+                      <p className="text-xs text-zinc-300 leading-relaxed font-semibold">{paper.keyContribution}</p>
+                    </div>
+                  )}
 
                   <div className={`grid gap-4 mb-5 ${isExpanded ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-2"}`}>
-                    <ScoreBar label="Research Impact" value={paper.researchImpactScore} colorClass="bg-accent" textClass="text-accent" />
-                    <ScoreBar label="Future Impact" value={paper.futureImpactScore} colorClass="bg-goldAccent" textClass="text-goldAccent" />
+                    <ScoreBar label={paper.scoreLabels?.[0] ?? "Research Impact"} value={paper.researchImpactScore} colorClass="bg-accent" textClass="text-accent" />
+                    <ScoreBar label={paper.scoreLabels?.[1] ?? "Future Impact"} value={paper.futureImpactScore} colorClass="bg-goldAccent" textClass="text-goldAccent" />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] mb-5">
-                    <span className="text-zinc-500 font-semibold">
-                      Likely Adoption: <span className="text-white font-bold">{paper.likelyAdoption}</span>
-                    </span>
-                  </div>
+                  {paper.likelyAdoption && (
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] mb-5">
+                      <span className="text-zinc-500 font-semibold">
+                        Likely Adoption: <span className="text-white font-bold">{paper.likelyAdoption}</span>
+                      </span>
+                    </div>
+                  )}
 
                   <ChipRow label="Potential Industries" items={paper.potentialIndustries} />
                   <ChipRow label="Practical Applications" items={paper.practicalApplications} />
@@ -743,7 +881,22 @@ export default function ResearchPage() {
 
                 {isExpanded && (
                   <div className="border-t border-white/[0.05] mt-6 pt-6 flex flex-col gap-7">
+                    {paper.abstract && (
+                      <div>
+                        <span className="text-[10px] font-bold text-tealAccent uppercase tracking-widest block mb-2.5">Abstract</span>
+                        <p className="text-xs text-zinc-300 leading-relaxed bg-secondaryBg/50 border border-white/[0.05] rounded-xl p-4">{paper.abstract}</p>
+                      </div>
+                    )}
+
+                    {paper.whatToWatch && (
+                      <div>
+                        <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-2">What To Watch</span>
+                        <p className="text-xs text-zinc-400 leading-relaxed">{paper.whatToWatch}</p>
+                      </div>
+                    )}
+
                     {/* Explain For Different Audiences */}
+                    {audienceKeys.length > 0 && (
                     <div>
                       <span className="text-[10px] font-bold text-tealAccent uppercase tracking-widest block mb-2.5">Explain For Different Audiences</span>
                       <div className="flex flex-wrap gap-1.5 mb-3">
@@ -765,6 +918,7 @@ export default function ResearchPage() {
                         {activeAudience ? paper.audiences[activeAudience] : ""}
                       </p>
                     </div>
+                    )}
 
                     {paper.timeline && (
                       <div>
@@ -773,6 +927,7 @@ export default function ResearchPage() {
                       </div>
                     )}
 
+                    {(paper.buildsUpon.length > 0 || paper.inspired.length > 0) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                       <div>
                         <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-2">Research Lineage: Builds Upon</span>
@@ -787,6 +942,7 @@ export default function ResearchPage() {
                         </ul>
                       </div>
                     </div>
+                    )}
 
                     {paper.realityTracker && (
                       <div>
@@ -803,6 +959,7 @@ export default function ResearchPage() {
                       </div>
                     )}
 
+                    {paper.startupOpportunities.length > 0 && (
                     <div>
                       <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-2">Startup Opportunities</span>
                       <div className="flex flex-wrap gap-1.5">
@@ -814,13 +971,18 @@ export default function ResearchPage() {
                       </div>
                     </div>
 
+                    )}
+
+                    {paper.productOpportunities.length > 0 && (
                     <div>
                       <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-2">Product Opportunities</span>
                       <ul className="list-disc list-inside text-xs text-zinc-400 space-y-1.5 leading-relaxed">
                         {paper.productOpportunities.map((p) => <li key={p}>{p}</li>)}
                       </ul>
                     </div>
+                    )}
 
+                    {(paper.industryImpact.length > 0 || paper.shouldYouRead.length > 0) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                       <div>
                         <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-2.5">Industry Impact</span>
@@ -845,7 +1007,9 @@ export default function ResearchPage() {
                         </div>
                       </div>
                     </div>
+                    )}
 
+                    {paper.learningRecommendations.length > 0 && (
                     <div>
                       <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-2">Learning Recommendations</span>
                       <div className="flex flex-wrap gap-1.5">
@@ -860,6 +1024,7 @@ export default function ResearchPage() {
                         ))}
                       </div>
                     </div>
+                    )}
 
                     {paper.aiPrediction && (
                       <div className="bg-goldAccent/5 border border-goldAccent/30 rounded-2xl p-5 flex flex-col gap-2">
@@ -908,8 +1073,12 @@ export default function ResearchPage() {
                 )}
 
                 <div className="border-t border-white/[0.04] pt-5 mt-6">
-                  <div className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Industry Impact Summary:</div>
-                  <div className="text-xs text-zinc-200 font-semibold mb-6 leading-relaxed">{paper.impact}</div>
+                  {paper.impact && (
+                    <>
+                      <div className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Industry Impact Summary:</div>
+                      <div className="text-xs text-zinc-200 font-semibold mb-6 leading-relaxed">{paper.impact}</div>
+                    </>
+                  )}
                   <a
                     href={paper.url}
                     target="_blank"

@@ -184,6 +184,38 @@ export async function fetchModelStats(): Promise<ModelStats> {
   return res.json();
 }
 
+export interface ResearchSnapshot {
+  days: number;
+  papers: number;
+  breakthroughs: number;
+  industry: number;
+  high_impact: number;
+  benchmarks: number;
+  topics: { topic: string; count: number; previous: number }[];
+}
+
+export async function fetchResearchSnapshot(days = 7): Promise<ResearchSnapshot> {
+  const res = await fetchWithTimeout(`${API_URL}/api/research/snapshot?days=${days}`);
+  if (!res.ok) throw new Error(`Research snapshot request failed: ${res.status}`);
+  return res.json();
+}
+
+export interface Mention {
+  term: string;
+  count: number;
+  previous: number | null;
+  latest: Article[];
+}
+
+// Each term is a list of phrases that count as a mention of the same thing.
+export async function fetchMentions(terms: string[][], days = 7): Promise<Mention[]> {
+  const params = new URLSearchParams({ days: String(days) });
+  terms.forEach((t) => params.append("term", t.join(",")));
+  const res = await fetchWithTimeout(`${API_URL}/api/mentions?${params}`);
+  if (!res.ok) throw new Error(`Mentions request failed: ${res.status}`);
+  return res.json();
+}
+
 export interface OpportunitySignals {
   weeks: Record<string, number | string>[];
   totals: Record<string, number>;

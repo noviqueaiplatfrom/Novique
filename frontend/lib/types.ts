@@ -10,6 +10,7 @@ export interface Article {
   points: number;
   num_comments: number;
   citation_count: number;
+  abstract?: string | null;
 
   summary_30s: string | null;
   why_it_matters: string | null;
